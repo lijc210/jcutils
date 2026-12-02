@@ -20,13 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 from dotenv import dotenv_values, load_dotenv
 
-from ..client import ConsulClient, EtcdClient, NacosClient
 from .logging_ import configure_logging, parse_log_level
-
-try:
-    from pyapollo.client import ApolloClient  # type: ignore
-except ModuleNotFoundError:
-    ApolloClient = None  # 可选依赖，使用时检查
 
 if TYPE_CHECKING:
     from schema import AppConfig  # 只有 IDE/类型检查时才执行，运行时跳过
@@ -34,7 +28,9 @@ if TYPE_CHECKING:
 
 # .env 会在导入时被 load_dotenv 写入 os.environ，这里先记录这些「副本」：
 # 之后重新读取 .env 时，副本不应覆盖文件里的新值（真实的进程环境变量仍然优先）
-_DOTENV_INJECTED = {k: v for k, v in dotenv_values(".env").items() if v is not None and k not in os.environ}
+_DOTENV_INJECTED = {
+    k: v for k, v in dotenv_values(".env").items() if v is not None and k not in os.environ
+}
 
 # 先加载 .env（不覆盖已有环境变量）
 load_dotenv(override=False)
@@ -109,7 +105,12 @@ class ConfigLoader:
             if cache_file.exists():
                 age = time.time() - cache_file.stat().st_mtime
                 if age < cls.CACHE_TTL:
-                    logger.info("[config] 使用本地缓存（%ss 前，TTL=%ss）: %s", int(age), cls.CACHE_TTL, cache_file)
+                    logger.info(
+                        "[config] 使用本地缓存（%ss 前，TTL=%ss）: %s",
+                        int(age),
+                        cls.CACHE_TTL,
+                        cache_file,
+                    )
                     return json.loads(cache_file.read_text(encoding="utf-8"))
                 logger.info("[config] 缓存已过期（%ss > %ss），重新拉取", int(age), cls.CACHE_TTL)
         except Exception as e:
@@ -170,6 +171,9 @@ class ConfigLoader:
     @classmethod
     def _load_from_nacos(cls) -> dict:
         """从 Nacos 拉取配置，合并环境变量（环境变量优先级更高）"""
+        # 按需导入：使用其他配置源时无需安装 nacos 依赖
+        from ..client import NacosClient
+
         APP_ID = os.getenv("APP_ID", default="")
         ENV = os.getenv("ENV", "dev").lower()
 
@@ -195,7 +199,10 @@ class ConfigLoader:
             )
 
         nacos_client = NacosClient(
-            server=NACOS_SERVER, namespace=NACOS_NAMESPACE, username=NACOS_USERNAME, password=NACOS_PASSWORD
+            server=NACOS_SERVER,
+            namespace=NACOS_NAMESPACE,
+            username=NACOS_USERNAME,
+            password=NACOS_PASSWORD,
         )
 
         try:
@@ -214,7 +221,9 @@ class ConfigLoader:
     @classmethod
     def _load_from_apollo(cls) -> dict:
         """从 Apollo 拉取所有命名空间配置，合并环境变量（环境变量优先级更高）"""
-        if ApolloClient is None:
+        try:
+            from pyapollo.client import ApolloClient  # type: ignore
+        except ModuleNotFoundError:
             raise ImportError("请先安装：pip install pyapollo-zenkilan or uv add pyapollo-zenkilan")
 
         APP_ID = os.getenv("APP_ID", default="")
@@ -270,6 +279,9 @@ class ConfigLoader:
           myapp/dev/DB_PORT        → "5432"
           myapp/dev/feature/ENABLE → "true"   # 子目录 "/" 会被替换为 "_"，key 变为 FEATURE_ENABLE
         """
+        # 按需导入：使用其他配置源时无需安装 consul 依赖
+        from ..client import ConsulClient
+
         APP_ID = os.getenv("APP_ID", default="")
         ENV = os.getenv("ENV", default="dev").lower()
 
@@ -319,6 +331,9 @@ class ConfigLoader:
                 DB_HOST=127.0.0.1
                 DB_PORT=5432
         """
+        # 按需导入：使用其他配置源时无需安装 etcd 依赖
+        from ..client import EtcdClient
+
         APP_ID = os.getenv("APP_ID", default="")
         ENV = os.getenv("ENV", default="dev").lower()
 
@@ -336,7 +351,11 @@ class ConfigLoader:
 
         def _fetch():
             client = EtcdClient(
-                host=ETCD_HOST, port=ETCD_PORT, protocol=ETCD_SCHEME, username=ETCD_USERNAME, password=ETCD_PASSWORD
+                host=ETCD_HOST,
+                port=ETCD_PORT,
+                protocol=ETCD_SCHEME,
+                username=ETCD_USERNAME,
+                password=ETCD_PASSWORD,
             )
             with client:
                 items = client.get_prefix(kv_prefix)
