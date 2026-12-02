@@ -2,7 +2,7 @@
 name = "jcutils"
 version = "0.9.11"
 description = "python utils"
-authors = [{ name = "lijc210", email = "lijc210@163.com" }]
+authors = [{ name = "lijc210", email = "lijc210@gmail.com" }]
 readme = "README.md"
 requires-python = ">= 3.10"
 homepage = "https://github.com/lijic210/jcutils"

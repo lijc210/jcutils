@@ -1,5 +1,5 @@
 """
-@author: lijc210@163.com
+@author: lijc210@gmail.com
 @file: 1.py
 @time: 2020/05/22
 @desc: 功能描述。

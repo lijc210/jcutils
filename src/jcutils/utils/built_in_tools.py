@@ -1,5 +1,5 @@
 """
-@author: lijc210@163.com
+@author: lijc210@gmail.com
 @file: built_in_tools.py
 @time: 2019/09/25
 @desc: Python内置工具函数封装 - pickle序列化工具

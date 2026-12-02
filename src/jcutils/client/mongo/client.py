@@ -1,7 +1,7 @@
 """
 @File    :   mongo_client.py
 @Time    :   2016/05/10
-@Author  :   lijc210@163.com
+@Author  :   lijc210@gmail.com
 @Desc    :
 MongoDB 连接客户端，支持单机、副本集、分片集群
 """

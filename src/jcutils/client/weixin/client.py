@@ -2,7 +2,7 @@
 """
 @File    :   weixin_offiaccount.py
 @Time    :   2024/01/08 14:31:53
-@Author  :   lijc210@163.com
+@Author  :   lijc210@gmail.com
 @Desc    :   微信公众号api
 """
 

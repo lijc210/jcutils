@@ -2,7 +2,7 @@
 """
 @File    :   format_utils.py
 @Time    :   2024/08/03 17:54:47
-@Author  :   lijc210@163.com
+@Author  :   lijc210@gmail.com
 @Desc    :   tabulate因字体长度，在html和微信中显示不正常，可以使用table_format函数
 """
 

@@ -1,6 +1,6 @@
 """
 Created on 2016/6/28
-@author: lijc210@163.com
+@author: lijc210@gmail.com
 Desc: 功能描述。
 """
 

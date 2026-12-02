@@ -1,7 +1,7 @@
 """
 @File    :   logging_.py
 @Time    :   2021/01/23 18:41:53
-@Author  :   lijc210@163.com
+@Author  :   lijc210@gmail.com
 @Desc    :   日志配置
 
 Python 的 logging 模块默认情况下将日志消息输出到标准错误 (stderr) 流中，

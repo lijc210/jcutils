@@ -1,7 +1,7 @@
 """
 @File    :   date_encoder.py
 @Time    :   2021/01/23 18:41:53
-@Author  :   lijc210@163.com
+@Author  :   lijc210@gmail.com
 @Desc    :   自定义JSON编码器，处理datetime对象的序列化
 """
 

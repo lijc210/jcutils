@@ -1,6 +1,6 @@
 """
 @Time   : 2018/8/22
-@author : lijc210@163.com
+@author : lijc210@gmail.com
 @Desc:  : 功能描述 - 函数执行时间日志记录工具
 """
 

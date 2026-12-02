@@ -1,6 +1,6 @@
 """
 @Time   : 2019/1/8
-@author : lijc210@163.com
+@author : lijc210@gmail.com
 @Desc   : 从钉钉旧版 API 获取数据
           DingTalk Open API (Old Version) client
           Documentation: https://open-doc.dingtalk.com/

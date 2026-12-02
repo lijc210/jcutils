@@ -1,7 +1,7 @@
 """
 @File    :   ldap_client.py
 @Time    :   2024/01/01 00:00:00
-@Author  :   lijc210@163.com
+@Author  :   lijc210@gmail.com
 @Desc    :   LDAP 客户端
             提供 LDAP 认证、用户查询、用户信息获取等功能
             使用连接池管理 LDAP 连接，支持分页查询

@@ -1,6 +1,6 @@
 """
 Created on 2017/11/22 0022 17:31
-@author: lijc210@163.com
+@author: lijc210@gmail.com
 Desc: Elasticsearch 客户端封装，支持旧版 API 的兼容层
 """
 

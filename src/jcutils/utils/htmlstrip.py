@@ -1,6 +1,6 @@
 """
 Created on 2017/2/17
-@author: lijc210@163.com
+@author: lijc210@gmail.com
 Desc: HTML标签去除和文本分句工具
 """
 

@@ -1,7 +1,7 @@
 """
 @File    :   PyodbcClient.py
 @Time    :   2021/01/23 18:41:53
-@Author  :   lijc210@163.com
+@Author  :   lijc210@gmail.com
 @Desc    :
 SQL Server ODBC 连接客户端，内部使用 with 上下文管理器自动管理连接
 支持普通查询和流式查询

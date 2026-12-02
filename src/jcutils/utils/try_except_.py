@@ -1,6 +1,6 @@
 """
 @Time   : 2018/9/5
-@author : lijc210@163.com
+@author : lijc210@gmail.com
 @Desc:  : 函数异常，发送通知
 """
 

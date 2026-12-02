@@ -2,7 +2,7 @@
 """
 @File    :   dataworks_client.py
 @Time    :   2023/10/13 15:30:08
-@Author  :   lijc210@163.com
+@Author  :   lijc210@gmail.com
 @Desc    :   None
 """
 

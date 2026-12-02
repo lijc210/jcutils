@@ -1,6 +1,6 @@
 """
 Created on 2017/6/15 0015
-@author: lijc210@163.com
+@author: lijc210@gmail.com
 Desc: 功能描述。
 #企业号开发者平台，发送消息文档
 http://qydev.weixin.qq.com/wiki/index.php?title=%E6%B6%88%E6%81%AF%E7%B1%BB%E5%9E%8B%E5%8F%8A%E6%95%B0%E6%8D%AE%E6%A0%BC%E5%BC%8F

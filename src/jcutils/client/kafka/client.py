@@ -1,6 +1,6 @@
 """
 Created on 2016/6/12
-@author: lijc210@163.com
+@author: lijc210@gmail.com
 Desc: kafka-python 工具类
 
 """

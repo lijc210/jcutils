@@ -1,7 +1,7 @@
 """
 @File    :   apscheduler_.py
 @Time    :   2021/01/23 18:41:53
-@Author  :   lijc210@163.com
+@Author  :   lijc210@gmail.com
 @Desc    :   AP Scheduler 自定义 Cron 定时触发器
              扩展了标准的 CronTrigger，支持标准 crontab 格式
 """

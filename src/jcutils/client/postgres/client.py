@@ -1,7 +1,7 @@
 # -*- coding:utf-8 -*-
 """
 Created on 2016/5/10
-@author: lijc210@163.com
+@author: lijc210@gmail.com
 Desc: PostgreSQL 连接池客户端，内部使用 with 上下文管理器自动管理连接
 支持普通查询和流式查询两种独立的连接池
 使用 psycopg3 (psycopg) 内置连接池

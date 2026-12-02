@@ -1,6 +1,6 @@
 """
 Created on 2016/11/22 0022 17:31
-@author: lijc210@163.com
+@author: lijc210@gmail.com
 Desc: python下远程查询hive
 """
 

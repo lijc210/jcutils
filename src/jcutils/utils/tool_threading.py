@@ -1,5 +1,5 @@
 """
-@author: lijc210@163.com
+@author: lijc210@gmail.com
 @file: tool_threading.py
 @time: 2020/03/11
 @desc: 多线程类

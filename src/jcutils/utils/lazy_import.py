@@ -1,7 +1,7 @@
 """
 @File    :   lazy_import.py
 @Time    :   2021/03/12 14:43:29
-@Author  :   lijc210@163.com
+@Author  :   lijc210@gmail.com
 @Desc    :   懒加载模块导入工具
              参考 Python 官方示例，实现模块的延迟导入
 """

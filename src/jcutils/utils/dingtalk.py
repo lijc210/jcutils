@@ -1,6 +1,6 @@
 """
 @Time   : 2019/1/8
-@author : lijc210@163.com
+@author : lijc210@gmail.com
 @Desc:  : dingtalk新版 api
 
 https://open.dingtalk.com/document/orgapp/dingtalk-openapi-overview

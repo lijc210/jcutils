@@ -1,6 +1,6 @@
 """
 Created on 2016/6/28
-@author: lijc210@163.com
+@author: lijc210@gmail.com
 Desc: 功能描述。。thrift2解决thrift1不能并发访问的问题，并且解决自己写的访问速度慢的问题，支持timeRange
 """
 
