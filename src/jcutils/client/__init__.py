@@ -6,11 +6,11 @@
 """
 
 import importlib
-import traceback
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     # 仅供 IDE 静态分析，运行时不执行
+    from .amap.client import AmapClient, AmapError
     from .clickhouse.client import ClickhouseClient
     from .clickhouse.jdbc_client import ClickhouseConnectClient
     from .consul.async_client import AsyncConsulClient
@@ -49,57 +49,64 @@ if TYPE_CHECKING:
     from .weixin.client import WeixinClient
 
 
-def _lazy_import(module_path, class_names):
-    """尝试导入，失败时返回占位函数"""
-    try:
-        mod = importlib.import_module(module_path, package=__name__)
-        return tuple(getattr(mod, name) for name in class_names)
-    except ImportError:
-        msg = traceback.format_exc().strip().splitlines()[-1]  # 取最后一行，即 ImportError: x
+# 名称 -> 子模块路径，用于 PEP 562 模块级 __getattr__ 懒加载。
+_LAZY_IMPORTS: dict[str, str] = {
+    "ClickhouseClient": ".clickhouse.client",
+    "ClickhouseConnectClient": ".clickhouse.jdbc_client",
+    "ConsulClient": ".consul.client",
+    "AsyncConsulClient": ".consul.async_client",
+    "DataworksClient": ".dataworks.client",
+    "EsClient": ".elasticsearch.client",
+    "EsClient6": ".elasticsearch.client",
+    "ImaplibClient": ".email.client",
+    "FtpClient": ".ftp.client",
+    "HbaseClient": ".hbase.client",
+    "HbaseThrift2Client": ".hbase.thrift2_client",
+    "HdfsClient": ".hdfs.client",
+    "HiveClient": ".hive.client",
+    "KafkaClient": ".kafka.client",
+    "LdapClient": ".ldap.client",
+    "MaxComputeClient": ".maxcompute.client",
+    "AmapClient": ".amap.client",
+    "AmapError": ".amap.client",
+    "MongoClient": ".mongo.client",
+    "MsSqlClient": ".mssql.client",
+    "AsyncMySQLClient": ".mysql.async_client",
+    "MySqlClient": ".mysql.client",
+    "PyodbcClient": ".odbc.client",
+    "AsyncPostgresClient": ".postgres.async_client",
+    "PostgresClient": ".postgres.client",
+    "PrestoClient": ".presto.client",
+    "QiniuClient": ".qiniu.client",
+    "DingTalkBot": ".dingtalk.bot",
+    "QyWeixinBot": ".qyweixin.bot",
+    "QyWeixinClient": ".qyweixin.client",
+    "AsyncRedisClient": ".redis.async_client",
+    "RedisClient": ".redis.client",
+    "S3Bucket": ".s3.client",
+    "Sqlite3Client": ".sqlite.client",
+    "WeixinClient": ".weixin.client",
+    "AsyncEtcdClient": ".etcd.async_client",
+    "EtcdClient": ".etcd.client",
+    "AsyncNacosClient": ".nacos.async_client",
+    "NacosClient": ".nacos.client",
+}
 
-        def _placeholder(*args, **kwargs):
-            raise ImportError(msg)
 
-        return tuple(_placeholder for _ in class_names)
+def __getattr__(name: str) -> Any:
+    """首次访问时才导入对应子模块，导入失败则直接抛出异常。"""
+    module_path = _LAZY_IMPORTS.get(name)
+    if module_path is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+    # 缓存结果，后续访问不再经过 __getattr__
+    value = getattr(importlib.import_module(module_path, package=__name__), name)
+    globals()[name] = value
+    return value
 
 
-(ClickhouseClient,) = _lazy_import(".clickhouse.client", ["ClickhouseClient"])
-(ClickhouseConnectClient,) = _lazy_import(".clickhouse.jdbc_client", ["ClickhouseConnectClient"])
-(ConsulClient,) = _lazy_import(".consul.client", ["ConsulClient"])
-(AsyncConsulClient,) = _lazy_import(".consul.async_client", ["AsyncConsulClient"])
-(DataworksClient,) = _lazy_import(".dataworks.client", ["DataworksClient"])
-(EsClient, EsClient6) = _lazy_import(".elasticsearch.client", ["EsClient", "EsClient6"])
-(ImaplibClient,) = _lazy_import(".email.client", ["ImaplibClient"])
-(FtpClient,) = _lazy_import(".ftp.client", ["FtpClient"])
-(HbaseClient,) = _lazy_import(".hbase.client", ["HbaseClient"])
-(HbaseThrift2Client,) = _lazy_import(".hbase.thrift2_client", ["HbaseThrift2Client"])
-(HdfsClient,) = _lazy_import(".hdfs.client", ["HdfsClient"])
-(HiveClient,) = _lazy_import(".hive.client", ["HiveClient"])
-(KafkaClient,) = _lazy_import(".kafka.client", ["KafkaClient"])
-(LdapClient,) = _lazy_import(".ldap.client", ["LdapClient"])
-(MaxComputeClient,) = _lazy_import(".maxcompute.client", ["MaxComputeClient"])
-(AmapClient, AmapError) = _lazy_import(".amap.client", ["AmapClient", "AmapError"])
-(MongoClient,) = _lazy_import(".mongo.client", ["MongoClient"])
-(MsSqlClient,) = _lazy_import(".mssql.client", ["MsSqlClient"])
-(AsyncMySQLClient,) = _lazy_import(".mysql.async_client", ["AsyncMySQLClient"])
-(MySqlClient,) = _lazy_import(".mysql.client", ["MySqlClient"])
-(PyodbcClient,) = _lazy_import(".odbc.client", ["PyodbcClient"])
-(AsyncPostgresClient,) = _lazy_import(".postgres.async_client", ["AsyncPostgresClient"])
-(PostgresClient,) = _lazy_import(".postgres.client", ["PostgresClient"])
-(PrestoClient,) = _lazy_import(".presto.client", ["PrestoClient"])
-(QiniuClient,) = _lazy_import(".qiniu.client", ["QiniuClient"])
-(DingTalkBot,) = _lazy_import(".dingtalk.bot", ["DingTalkBot"])
-(QyWeixinBot,) = _lazy_import(".qyweixin.bot", ["QyWeixinBot"])
-(QyWeixinClient,) = _lazy_import(".qyweixin.client", ["QyWeixinClient"])
-(AsyncRedisClient,) = _lazy_import(".redis.async_client", ["AsyncRedisClient"])
-(RedisClient,) = _lazy_import(".redis.client", ["RedisClient"])
-(S3Bucket,) = _lazy_import(".s3.client", ["S3Bucket"])
-(Sqlite3Client,) = _lazy_import(".sqlite.client", ["Sqlite3Client"])
-(WeixinClient,) = _lazy_import(".weixin.client", ["WeixinClient"])
-(AsyncEtcdClient,) = _lazy_import(".etcd.async_client", ["AsyncEtcdClient"])
-(EtcdClient,) = _lazy_import(".etcd.client", ["EtcdClient"])
-(AsyncNacosClient,) = _lazy_import(".nacos.async_client", ["AsyncNacosClient"])
-(NacosClient,) = _lazy_import(".nacos.client", ["NacosClient"])
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(_LAZY_IMPORTS))
 
 
 __all__ = [
@@ -110,6 +117,7 @@ __all__ = [
     "AsyncRedisClient",
     "RedisClient",
     "ClickhouseClient",
+    "ClickhouseConnectClient",
     "DataworksClient",
     "DingTalkBot",
     "EsClient",
@@ -127,7 +135,7 @@ __all__ = [
     "MsSqlClient",
     "PyodbcClient",
     "PrestoClient",
-    "Qiniu",
+    "QiniuClient",
     "S3Bucket",
     "Sqlite3Client",
     "QyWeixinClient",
