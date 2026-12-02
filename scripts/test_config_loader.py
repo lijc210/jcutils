@@ -1,4 +1,4 @@
-from src.jcutils.utils.config_loader import ConfigLoader
+from jcutils.utils.config_loader import ConfigLoader
 
 app_config = ConfigLoader.load_config()
 

@@ -1,6 +1,6 @@
 import os
 
-from src.jcutils.client import QyWeixinBot
+from jcutils.client import QyWeixinBot
 
 webhook_key = os.getenv("QYWEIXIN_WEBHOOK_KEY")
 bot = QyWeixinBot(webhook_key=webhook_key)
