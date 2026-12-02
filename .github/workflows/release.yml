@@ -11,7 +11,7 @@ jobs:
         include:
           - os: ubuntu-latest
             target: x86_64
-          - os: ubuntu-latest
+          - os: ubuntu-24.04-arm
             target: aarch64
           - os: macos-latest
             target: x86_64
@@ -21,9 +21,8 @@ jobs:
             target: x86_64
     runs-on: ${{ matrix.os }}
     steps:
+      # 构建 job 不需要完整 git 历史，浅克隆即可（changelog 在 publish job 里生成）
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # 获取完整历史，用于生成 changelog
       # macOS 必须用非 free-threaded 解释器：runner 默认的 free-threaded Python 会产出
       # abi3t wheel，与 build-free-threaded 的产物同名，artifact 合并时会损坏文件。
       # 版本不影响 abi3 标签，wheel 仍是 cp310-abi3（由 pyo3 的 abi3-py310 决定）
@@ -36,11 +35,24 @@ jobs:
         run: |
           python --version --version
           python -c "import sysconfig; assert not sysconfig.get_config_var('Py_GIL_DISABLED'), '需要非 free-threaded 解释器'"
+      # 缓存 crates 源码/索引：避免每次重新下载；与下面的编译器缓存(kache/sccache)互补
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+      # Linux manylinux 在 Docker 内编译，只有 kache 能把缓存持久化到 GHA cache；
+      # macOS/Windows 走宿主机构建，用 sccache。
       - uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.target }}
           args: --release --out dist
           manylinux: auto
+          cache: ${{ runner.os == 'Linux' && 'kache' || 'sccache' }}
       - name: Verify wheel archives
         run: python scripts/verify_wheels.py dist
       - uses: actions/upload-artifact@v4
@@ -76,8 +88,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - name: Set up free-threaded Python 3.15
         if: ${{ matrix.manylinux == 'off' }}
         uses: actions/setup-python@v5
@@ -90,11 +100,21 @@ jobs:
         run: |
           python --version --version
           python -c "import sys; print('GIL enabled:', sys._is_gil_enabled())"
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
       - uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.target }}
           args: --release --out dist -i ${{ matrix.interpreter }} --no-default-features --features abi3t
           manylinux: ${{ matrix.manylinux }}
+          cache: ${{ runner.os == 'Linux' && 'kache' || 'sccache' }}
       - name: Verify wheel archives
         run: python scripts/verify_wheels.py dist
       - uses: actions/upload-artifact@v4
@@ -134,8 +154,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Set up free-threaded Python 3.14
         if: ${{ matrix.manylinux == 'off' }}
@@ -150,11 +168,22 @@ jobs:
           python --version --version
           python -c "import sys; print('GIL enabled:', sys._is_gil_enabled())"
 
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
       - uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.target }}
           args: --release --out dist -i ${{ matrix.interpreter }} --no-default-features --features abi3t
           manylinux: ${{ matrix.manylinux }}
+          cache: ${{ runner.os == 'Linux' && 'kache' || 'sccache' }}
 
       - name: Verify wheel archives
         run: python scripts/verify_wheels.py dist
