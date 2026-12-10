@@ -143,6 +143,31 @@ class AsyncPostgresClient:
                 logger.error(f"fetchone 查询失败: {e}")
                 raise
 
+    async def fetchone_with_desc(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> Tuple[Optional[Dict[str, Any]], Optional[Tuple[Any, ...]]]:
+        """
+        查询单条记录，同时返回列描述信息
+        :param sql: SQL 语句
+        :param args: 参数化查询的参数，元组或字典类型
+        :return: (单条记录, 列描述信息)，列描述信息为 ((列名,), ...)
+        """
+        async with await self.get_connection("normal") as conn:
+            try:
+                stmt = await conn.prepare(sql)
+                if args is None:
+                    row = await stmt.fetchrow()
+                elif isinstance(args, dict):
+                    row = await stmt.fetchrow(**args)
+                else:
+                    row = await stmt.fetchrow(*args)
+                attributes = stmt.get_attributes()
+                desc = tuple((attr.name,) for attr in attributes) if attributes else None
+                return (dict(row) if row is not None else None), desc
+            except Exception as e:
+                logger.error(f"fetchone_with_desc 查询失败: {e}")
+                raise
+
     async def fetchmany(
         self,
         sql: str,
@@ -172,7 +197,9 @@ class AsyncPostgresClient:
                 logger.error(f"fetchmany 查询失败: {e}")
                 raise
 
-    async def fetchall(self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None) -> List[Any]:
+    async def fetchall(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> List[Any]:
         """
         查询所有记录
         :param sql: SQL 语句
@@ -190,6 +217,31 @@ class AsyncPostgresClient:
                 return [dict(row) for row in results]
             except Exception as e:
                 logger.error(f"fetchall 查询失败: {e}")
+                raise
+
+    async def fetchall_with_desc(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> Tuple[List[Any], Optional[Tuple[Any, ...]]]:
+        """
+        查询所有记录，同时返回列描述信息
+        :param sql: SQL 语句
+        :param args: 参数化查询的参数，元组或字典类型
+        :return: (结果列表, 列描述信息)，列描述信息为 ((列名,), ...)
+        """
+        async with await self.get_connection("normal") as conn:
+            try:
+                stmt = await conn.prepare(sql)
+                if args is None:
+                    results = await stmt.fetch()
+                elif isinstance(args, dict):
+                    results = await stmt.fetch(**args)
+                else:
+                    results = await stmt.fetch(*args)
+                attributes = stmt.get_attributes()
+                desc = tuple((attr.name,) for attr in attributes) if attributes else None
+                return [dict(row) for row in results], desc
+            except Exception as e:
+                logger.error(f"fetchall_with_desc 查询失败: {e}")
                 raise
 
     async def fetch_iter(
@@ -302,7 +354,9 @@ class AsyncPostgresClient:
                 logger.error(f"executemany 执行失败: {e}")
                 raise
 
-    async def execute_isolation(self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None) -> int:
+    async def execute_isolation(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> int:
         """
         在自动提交模式下执行 SQL 语句（PostgreSQL 特有）
         :param sql: SQL 语句
@@ -333,7 +387,9 @@ class AsyncPostgresClient:
                 raise
 
     # 兼容旧版 API
-    async def fetch(self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None) -> List[Any]:
+    async def fetch(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> List[Any]:
         """
         查询所有记录（兼容旧版 API）
         :param sql: SQL 语句
@@ -405,7 +461,9 @@ if __name__ == "__main__":
 
             # 分批获取数据
             total_count = 0
-            async for batch in pg_client.fetchmany("select ip_num,city from config.xxxxx limit 25", batch_size=5):
+            async for batch in pg_client.fetchmany(
+                "select ip_num,city from config.xxxxx limit 25", batch_size=5
+            ):
                 print("当前批次数量:", len(batch))
                 total_count += len(batch)
             print("fetchmany total:", total_count)
@@ -426,13 +484,16 @@ if __name__ == "__main__":
             print("fetch_val:", value)
 
             # 执行 SQL
-            await pg_client.execute("create table if not exists test_pg_async_client(id serial, name varchar(50))")
+            await pg_client.execute(
+                "create table if not exists test_pg_async_client(id serial, name varchar(50))"
+            )
             await pg_client.execute("delete from test_pg_async_client")
             await pg_client.execute("insert into test_pg_async_client(name) values('test1')")
 
             # 批量执行
             await pg_client.executemany(
-                "insert into test_pg_async_client(name) values($1)", [("test2",), ("test3",), ("test4",)]
+                "insert into test_pg_async_client(name) values($1)",
+                [("test2",), ("test3",), ("test4",)],
             )
 
         finally:

@@ -81,6 +81,25 @@ class ClickhouseConnectClient:
         finally:
             client.close()
 
+    def fetchone_with_desc(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> Tuple[Optional[Dict[str, Any]], Optional[Sequence[Any]]]:
+        """
+        查询单条记录，同时返回列描述信息
+        :param sql: SQL 语句
+        :param args: 参数化查询的参数
+        :return: (单条记录字典, 列描述信息)，列描述信息为 [(列名, 列类型), ...]
+        """
+        client = self.get_client()
+        try:
+            result = client.query(sql, parameters=args)
+            desc = list(zip(result.column_names, result.column_types))
+            if not result.result_rows:
+                return None, desc
+            return dict(zip(result.column_names, result.result_rows[0])), desc
+        finally:
+            client.close()
+
     def fetchmany(
         self,
         sql: str,
@@ -123,6 +142,24 @@ class ClickhouseConnectClient:
         finally:
             client.close()
 
+    def fetchall_with_desc(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> Tuple[Sequence[Dict[str, Any]], Optional[Sequence[Any]]]:
+        """
+        查询所有记录，同时返回列描述信息
+        :param sql: SQL 语句
+        :param args: 参数化查询的参数
+        :return: (记录字典列表, 列描述信息)，列描述信息为 [(列名, 列类型), ...]
+        """
+        client = self.get_client()
+        try:
+            result = client.query(sql, parameters=args)
+            columns = result.column_names
+            desc = list(zip(columns, result.column_types))
+            return [dict(zip(columns, row)) for row in result.result_rows], desc
+        finally:
+            client.close()
+
     def fetch_iter(
         self,
         sql: str,
@@ -149,7 +186,9 @@ class ClickhouseConnectClient:
         finally:
             client.close()
 
-    def execute(self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None) -> Any:
+    def execute(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> Any:
         """
         执行 SQL 语句（INSERT/ALTER/CREATE/DROP 等）
         :param sql: SQL 语句
@@ -164,7 +203,9 @@ class ClickhouseConnectClient:
         finally:
             client.close()
 
-    def executemany(self, sql: str, data: Sequence[Sequence[Any]], column_names: Sequence[str]) -> Any:
+    def executemany(
+        self, sql: str, data: Sequence[Sequence[Any]], column_names: Sequence[str]
+    ) -> Any:
         """
         批量插入数据
         :param sql: 目标表名（如 'my_table'）或完整 INSERT SQL

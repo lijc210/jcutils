@@ -134,8 +134,36 @@ class PrestoClient:
             finally:
                 cursor.close()
 
+    def fetchone_with_desc(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> Tuple[Optional[Union[Dict[str, Any], Tuple[Any, ...]]], Optional[Tuple[Any, ...]]]:
+        """
+        查询单条记录，同时返回列描述信息
+        :param sql: SQL 语句
+        :param args: 参数化查询的参数，元组或字典类型
+        :return: (单条记录, cursor.description)
+        """
+        with self.get_connection() as conn:
+            cursor = self.get_cursor(conn)
+            try:
+                cursor.execute(sql, args)
+                result = cursor.fetchone()
+                desc = cursor.description
+
+                # 如果需要返回字典格式
+                if self.cursorclass == "dict" and result is not None:
+                    if desc:
+                        columns = [field[0] for field in desc]
+                        result = dict(zip(columns, result, strict=True))
+                return result, desc
+            finally:
+                cursor.close()
+
     def fetchmany(
-        self, sql: str, batch_size: int = 100, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+        self,
+        sql: str,
+        batch_size: int = 100,
+        args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
     ) -> Generator[Any, None, None]:
         """
         分批获取所有数据，每批返回一次
@@ -162,7 +190,9 @@ class PrestoClient:
             finally:
                 cursor.close()
 
-    def fetchall(self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None) -> Sequence[Any]:
+    def fetchall(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> Sequence[Any]:
         """
         查询所有记录
         :param sql: SQL 语句
@@ -182,8 +212,34 @@ class PrestoClient:
             finally:
                 cursor.close()
 
+    def fetchall_with_desc(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> Tuple[Sequence[Any], Optional[Tuple[Any, ...]]]:
+        """
+        查询所有记录，同时返回列描述信息
+        :param sql: SQL 语句
+        :param args: 参数化查询的参数，元组或字典类型
+        :return: (结果列表, cursor.description)
+        """
+        with self.get_connection() as conn:
+            cursor = self.get_cursor(conn)
+            try:
+                cursor.execute(sql, args)
+                results = cursor.fetchall()
+                desc = cursor.description
+
+                # 如果需要返回字典格式
+                if self.cursorclass == "dict":
+                    return self._convert_to_dict(cursor, results), desc
+                return results, desc
+            finally:
+                cursor.close()
+
     def fetch_iter(
-        self, sql: str, batch_size: int = 1000, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+        self,
+        sql: str,
+        batch_size: int = 1000,
+        args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
     ) -> Generator[Any, None, None]:
         """
         流式查询，需要返回大数量时使用
@@ -211,7 +267,9 @@ class PrestoClient:
             finally:
                 cursor.close()
 
-    def execute(self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None) -> int:
+    def execute(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> int:
         """
         执行 SQL 语句（insert/update/delete 等）
         Presto 主要用于查询，支持的数据操作有限
@@ -281,7 +339,9 @@ if __name__ == "__main__":
 
     # 分批获取数据
     total_count = 0
-    for batch in presto_client_dict.fetchmany("SELECT * FROM dw.ol_cms_display_amount LIMIT 25", batch_size=5):
+    for batch in presto_client_dict.fetchmany(
+        "SELECT * FROM dw.ol_cms_display_amount LIMIT 25", batch_size=5
+    ):
         print("当前批次数量:", len(batch))
         total_count += len(batch)
     print("fetchmany total:", total_count)

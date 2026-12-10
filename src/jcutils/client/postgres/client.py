@@ -159,8 +159,27 @@ class PostgresClient:
                 result = cursor.fetchone()
                 return result
 
+    def fetchone_with_desc(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> Tuple[Optional[Union[Dict[str, Any], Tuple[Any, ...]]], Optional[Tuple[Any, ...]]]:
+        """
+        查询单条记录，同时返回列描述信息
+        :param sql: SQL 语句
+        :param args: 参数化查询的参数，元组或字典类型
+        :return: (单条记录, cursor.description)
+        """
+        with self.get_connection("normal") as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(sql, args)
+                row = cursor.fetchone()
+                desc = cursor.description
+                return row, desc
+
     def fetchmany(
-        self, sql: str, batch_size: int = 100, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+        self,
+        sql: str,
+        batch_size: int = 100,
+        args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
     ) -> Generator[Any, None, None]:
         """
         分批获取所有数据，每批返回一次
@@ -179,7 +198,9 @@ class PostgresClient:
                         break
                     yield batch
 
-    def fetchall(self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None) -> Sequence[Any]:
+    def fetchall(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> Sequence[Any]:
         """
         查询所有记录
         :param sql: SQL 语句
@@ -192,8 +213,27 @@ class PostgresClient:
                 results = cursor.fetchall()
                 return results
 
+    def fetchall_with_desc(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> Tuple[Sequence[Any], Optional[Tuple[Any, ...]]]:
+        """
+        查询所有记录，同时返回列描述信息
+        :param sql: SQL 语句
+        :param args: 参数化查询的参数，元组或字典类型
+        :return: (结果列表, cursor.description)
+        """
+        with self.get_connection("normal") as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(sql, args)
+                results = cursor.fetchall()
+                desc = cursor.description  # 列元数据
+                return results, desc
+
     def fetch_iter(
-        self, sql: str, batch_size: int = 1000, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+        self,
+        sql: str,
+        batch_size: int = 1000,
+        args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
     ) -> Generator[Any, None, None]:
         """
         流式查询，需要返回大数量时使用
@@ -243,7 +283,10 @@ class PostgresClient:
                     raise e
 
     def execute(
-        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None, extend: bool = False
+        self,
+        sql: str,
+        args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
+        extend: bool = False,
     ) -> int:
         """
         执行 SQL 语句（insert/update/delete 等）
@@ -353,7 +396,9 @@ if __name__ == "__main__":
     pg_client.execute("insert into test_pg_client(name) values('test1')")
 
     # 批量执行
-    pg_client.executemany("insert into test_pg_client(name) values(%s)", [["test2"], ["test3"], ["test4"]])
+    pg_client.executemany(
+        "insert into test_pg_client(name) values(%s)", [["test2"], ["test3"], ["test4"]]
+    )
 
     # 关闭连接池
     pg_client.close()
