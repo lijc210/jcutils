@@ -7,6 +7,8 @@ Presto (Trino) 连接客户端，内部使用 with 上下文管理器自动管�
 支持普通查询和流式查询
 """
 
+from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import Any, Dict, Generator, List, Optional, Sequence, Tuple, Union
 
 try:
@@ -15,6 +17,24 @@ except ModuleNotFoundError:
     raise ImportError('请先安装：pip install pyhive or uv add "pyhive"')
 except Exception as e:
     raise ImportError(f"pyhive 导入失败: {e}")
+
+
+@dataclass(frozen=True)
+class FetchMeta:
+    """查询元数据快照。
+
+    description: 游标列描述，非查询语句为 None。
+    rowcount: 驱动返回的行数；具体含义取决于游标类型和 SQL。
+    """
+
+    description: Optional[Tuple[Tuple[Any, ...], ...]] = None
+    rowcount: int = -1
+
+    @property
+    def columns(self) -> List[str]:
+        """返回列名列表。"""
+
+        return [column[0] for column in self.description or ()]
 
 
 class PrestoClient:
@@ -97,6 +117,37 @@ class PrestoClient:
         cursor = conn.cursor()
         return cursor
 
+    def ping(self) -> bool:
+        """检查数据库连接是否可用。
+
+        :return: 连接可用返回 True，否则返回 False
+        """
+        try:
+            with self.get_connection() as conn:
+                cursor = self.get_cursor(conn)
+                try:
+                    cursor.execute("SELECT 1")
+                    cursor.fetchone()
+                finally:
+                    cursor.close()
+        except Exception:
+            return False
+        return True
+
+    @contextmanager
+    def transaction(self) -> Generator[Any, None, None]:
+        """事务上下文管理器，返回共享同一连接的游标。
+
+        Presto 不支持事务，此方法仅用于统一接口：块内异常会直接抛出，
+        不会执行提交或回滚。
+        """
+        with self.get_connection() as conn:
+            cursor = self.get_cursor(conn)
+            try:
+                yield cursor
+            finally:
+                cursor.close()
+
     def _convert_to_dict(self, cursor: Any, results: List[Tuple[Any, ...]]) -> List[Dict[str, Any]]:
         """
         将查询结果转换为字典列表
@@ -134,14 +185,14 @@ class PrestoClient:
             finally:
                 cursor.close()
 
-    def fetchone_with_desc(
+    def fetchone_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[Optional[Union[Dict[str, Any], Tuple[Any, ...]]], Optional[Tuple[Any, ...]]]:
+    ) -> Tuple[Optional[Union[Dict[str, Any], Tuple[Any, ...]]], FetchMeta]:
         """
-        查询单条记录，同时返回列描述信息
+        查询单条记录，同时返回元数据
         :param sql: SQL 语句
         :param args: 参数化查询的参数，元组或字典类型
-        :return: (单条记录, cursor.description)
+        :return: (单条记录, FetchMeta)
         """
         with self.get_connection() as conn:
             cursor = self.get_cursor(conn)
@@ -155,7 +206,14 @@ class PrestoClient:
                     if desc:
                         columns = [field[0] for field in desc]
                         result = dict(zip(columns, result, strict=True))
-                return result, desc
+
+                meta = FetchMeta(
+                    description=(
+                        tuple(tuple(field) for field in desc) if desc is not None else None
+                    ),
+                    rowcount=cursor.rowcount,
+                )
+                return result, meta
             finally:
                 cursor.close()
 
@@ -212,14 +270,14 @@ class PrestoClient:
             finally:
                 cursor.close()
 
-    def fetchall_with_desc(
+    def fetchall_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[Sequence[Any], Optional[Tuple[Any, ...]]]:
+    ) -> Tuple[Sequence[Any], FetchMeta]:
         """
-        查询所有记录，同时返回列描述信息
+        查询所有记录，同时返回元数据
         :param sql: SQL 语句
         :param args: 参数化查询的参数，元组或字典类型
-        :return: (结果列表, cursor.description)
+        :return: (结果列表, FetchMeta)
         """
         with self.get_connection() as conn:
             cursor = self.get_cursor(conn)
@@ -228,10 +286,17 @@ class PrestoClient:
                 results = cursor.fetchall()
                 desc = cursor.description
 
+                meta = FetchMeta(
+                    description=(
+                        tuple(tuple(field) for field in desc) if desc is not None else None
+                    ),
+                    rowcount=cursor.rowcount,
+                )
+
                 # 如果需要返回字典格式
                 if self.cursorclass == "dict":
-                    return self._convert_to_dict(cursor, results), desc
-                return results, desc
+                    return self._convert_to_dict(cursor, results), meta
+                return results, meta
             finally:
                 cursor.close()
 

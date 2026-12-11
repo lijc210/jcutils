@@ -1,25 +1,72 @@
-"""
-@File    :   mssql_client.py
-@Time    :   2021/01/23 18:41:53
-@Author  :   lijc210@gmail.com
-@Desc    :
-MySQL 连接池客户端，内部使用 with 上下文管理器自动管理连接
-支持普通查询和流式查询两种独立的连接池
-"""
+from __future__ import annotations
 
 import os
-from typing import Any, Dict, Generator, Optional, Sequence, Tuple, Union
+import threading
+from collections.abc import Generator, Mapping, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import Any, Literal, TypeAlias
 
 try:
     import pymysql
     from dbutils.pooled_db import PooledDB
-except ModuleNotFoundError:
-    raise ImportError("请先安装：pip install PyMySQL DBUtils or uv add PyMySQL DBUtils")
-except Exception as e:
-    raise ImportError(f"pymysql 导入失败: {e}")
+except ModuleNotFoundError as e:
+    raise ImportError("请先安装依赖：pip install PyMySQL DBUtils 或 uv add PyMySQL DBUtils") from e
+
+
+# ==================== 类型定义 ====================
+
+CursorType: TypeAlias = Literal["dict", "tuple"]
+PoolType: TypeAlias = Literal["normal", "stream"]
+QueryArgs: TypeAlias = tuple[Any, ...] | list[Any] | Mapping[str, Any] | None
+Row: TypeAlias = dict[str, Any] | tuple[Any, ...]
+
+
+@dataclass(frozen=True)
+class FetchMeta:
+    """查询元数据快照。
+
+    description: 游标列描述，非查询语句为 None。
+    rowcount: 驱动返回的行数；具体含义取决于游标类型和 SQL。
+    """
+
+    description: tuple[tuple[Any, ...], ...] | None = None
+    rowcount: int = -1
+
+    @property
+    def columns(self) -> list[str]:
+        """返回列名列表。"""
+        return [column[0] for column in self.description or ()]
+
+
+@dataclass(frozen=True)
+class ExecuteMeta:
+    """SQL 执行元数据。"""
+
+    rowcount: int = -1
+    lastrowid: int | None = None
 
 
 class MySqlClient:
+    """MySQL 连接池客户端。
+
+    支持：
+    - 普通查询和流式查询两个独立连接池。
+    - 连接池懒加载。
+    - 参数化查询。
+    - 普通查询、分批查询和流式查询。
+    - 查询及执行元数据。
+    - 自动管理连接和游标。
+    - 事务上下文管理。
+    - 连接健康检查。
+    - 线程安全的连接池初始化。
+
+    注意：
+    - 普通连接池使用客户端缓存结果的游标。
+    - 流式连接池使用 PyMySQL SSCursor。
+    - close() 应在业务请求和查询全部结束后调用。
+    """
+
     def __init__(
         self,
         host: str = "",
@@ -28,148 +75,292 @@ class MySqlClient:
         db: str = "",
         port: int = 3306,
         charset: str = "utf8mb4",
-        cursorclass: str = "dict",
+        cursorclass: CursorType = "dict",
         mincached: int = 2,
         maxcached: int = 5,
         maxconnections: int = 10,
         blocking: bool = True,
         ping: int = 1,
+        stream_maxconnections: int = 1,
+        connect_timeout: int = 10,
+        read_timeout: int = 30,
+        write_timeout: int = 30,
+        maxusage: int = 0,
     ) -> None:
         """
-        MySQL 连接池客户端
-
-        :param host: 主机地址
-        :param user: 用户名
-        :param passwd: 密码
-        :param db: 数据库名
-        :param port: 端口号，默认 3306
-        :param charset: 字符集，默认 utf8mb4
-        :param cursorclass: 游标类型，dict/ss_dict/ss_list/普通
-        :param mincached: 普通连接池初始空闲连接数
-        :param maxcached: 普通连接池最大空闲连接数
-        :param maxconnections: 普通连接池最大连接数
-        :param blocking: 连接池满时是否阻塞等待
-        :param ping: 检查连接的频率，0=不检查，1=每次使用前检查
+        Args:
+            host: MySQL 主机地址。
+            user: 用户名。
+            passwd: 密码。
+            db: 数据库名称。
+            port: 端口。
+            charset: 字符集。
+            cursorclass: dict / tuple。
+            mincached: 普通连接池初始空闲连接数。
+            maxcached: 普通连接池最大空闲连接数。
+            maxconnections: 普通连接池最大连接数。
+            blocking: 连接池满时是否阻塞等待。
+            ping: 连接健康检查频率。
+            stream_maxconnections: 流式连接池最大连接数。
+            connect_timeout: 建立连接超时（秒）。
+            read_timeout: 读取超时（秒）。
+            write_timeout: 写入超时（秒）。
+            maxusage: 单个连接最大复用次数，0 表示不限制。
         """
+
+        if cursorclass not in ("dict", "tuple"):
+            raise ValueError(f"不支持的游标类型: {cursorclass}，可选值为 dict / tuple")
+
         self.host = host
         self.user = user
         self.passwd = passwd
         self.db = db
-        self.charset = charset
         self.port = port
+        self.charset = charset
         self.cursorclass = cursorclass
 
-        # 普通连接池配置参数
+        # 普通连接池配置
         self.mincached = mincached
         self.maxcached = maxcached
         self.maxconnections = maxconnections
         self.blocking = blocking
-        self.ping = ping
+        self.ping_interval = ping
 
-        # 流式连接池配置参数
-        self.stream_minconnections = 1
+        # 流式连接池配置
+        self.stream_maxconnections = stream_maxconnections
 
-        # 普通连接池对象（懒加载，首次使用时创建）
-        self._normal_pool = None
+        # 连接参数
+        self.connect_timeout = connect_timeout
+        self.read_timeout = read_timeout
+        self.write_timeout = write_timeout
+        self.maxusage = maxusage
 
-        # 流式连接池对象（懒加载，首次使用时创建）
-        self._stream_pool = None
+        # 连接池对象：懒加载
+        self._normal_pool: PooledDB | None = None
+        self._stream_pool: PooledDB | None = None
+
+        # 保护连接池的初始化、获取和关闭操作
+        self._pool_lock = threading.RLock()
+
+    # ==================== 连接池管理 ====================
 
     def _get_or_create_normal_pool(self) -> PooledDB:
-        """获取或创建普通连接池（懒加载）"""
-        # 根据配置获取普通查询的游标类型
-        if self.cursorclass == "dict":
-            cursorclass = pymysql.cursors.DictCursor
-        else:
-            cursorclass = pymysql.cursors.Cursor
-        if self._normal_pool is None:
-            # 创建普通连接池
-            self._normal_pool = PooledDB(
-                creator=pymysql,
-                mincached=self.mincached,
-                maxcached=self.maxcached,
-                maxconnections=self.maxconnections,
-                blocking=self.blocking,
-                ping=self.ping,
-                host=self.host,
-                user=self.user,
-                passwd=self.passwd,
-                db=self.db,
-                charset=self.charset,
-                port=self.port,
-                cursorclass=cursorclass,
-                autocommit=True,
-            )
-        return self._normal_pool
+        """获取或创建普通连接池。"""
+
+        with self._pool_lock:
+            if self._normal_pool is None:
+                cursor_class = (
+                    pymysql.cursors.DictCursor
+                    if self.cursorclass == "dict"
+                    else pymysql.cursors.Cursor
+                )
+
+                self._normal_pool = PooledDB(
+                    creator=pymysql,
+                    mincached=self.mincached,
+                    maxcached=self.maxcached,
+                    maxconnections=self.maxconnections,
+                    blocking=self.blocking,
+                    ping=self.ping_interval,
+                    maxusage=self.maxusage,
+                    host=self.host,
+                    user=self.user,
+                    passwd=self.passwd,
+                    db=self.db,
+                    port=self.port,
+                    charset=self.charset,
+                    cursorclass=cursor_class,
+                    connect_timeout=self.connect_timeout,
+                    read_timeout=self.read_timeout,
+                    write_timeout=self.write_timeout,
+                    autocommit=True,
+                )
+
+            return self._normal_pool
 
     def _get_or_create_stream_pool(self) -> PooledDB:
-        """获取或创建流式连接池（懒加载）"""
+        """获取或创建流式连接池。"""
 
-        # 根据配置获取普通查询的游标类型
-        if self.cursorclass == "dict":
-            cursorclass = pymysql.cursors.SSDictCursor
-        else:
-            cursorclass = pymysql.cursors.SSCursor
-        if self._stream_pool is None:
-            # 创建流式连接池（使用服务端游标）
-            self._stream_pool = PooledDB(
-                creator=pymysql,
-                mincached=0,
-                maxcached=0,
-                maxconnections=self.stream_minconnections,
-                blocking=True,
-                ping=1,
-                host=self.host,
-                user=self.user,
-                passwd=self.passwd,
-                db=self.db,
-                charset=self.charset,
-                port=self.port,
-                cursorclass=cursorclass,
-                autocommit=True,
-            )
-        return self._stream_pool
+        with self._pool_lock:
+            if self._stream_pool is None:
+                cursor_class = (
+                    pymysql.cursors.SSDictCursor
+                    if self.cursorclass == "dict"
+                    else pymysql.cursors.SSCursor
+                )
 
-    def get_connection(self, pool_type: str = "normal") -> Any:
+                self._stream_pool = PooledDB(
+                    creator=pymysql,
+                    mincached=0,
+                    maxcached=0,
+                    maxconnections=self.stream_maxconnections,
+                    blocking=True,
+                    ping=1,
+                    maxusage=self.maxusage,
+                    host=self.host,
+                    user=self.user,
+                    passwd=self.passwd,
+                    db=self.db,
+                    port=self.port,
+                    charset=self.charset,
+                    cursorclass=cursor_class,
+                    connect_timeout=self.connect_timeout,
+                    read_timeout=self.read_timeout,
+                    write_timeout=self.write_timeout,
+                    autocommit=True,
+                )
+
+            return self._stream_pool
+
+    def get_connection(self, pool_type: PoolType = "normal") -> Any:
+        """从指定连接池获取连接。"""
+
+        with self._pool_lock:
+            if pool_type == "normal":
+                pool = self._get_or_create_normal_pool()
+            elif pool_type == "stream":
+                pool = self._get_or_create_stream_pool()
+            else:
+                raise ValueError(f"不支持的连接池类型: {pool_type}")
+
+            return pool.connection()
+
+    def ping(self, pool_type: PoolType = "normal") -> bool:
+        """检查数据库连接是否可用。
+
+        Args:
+            pool_type: 连接池类型，normal / stream。
+
+        Returns:
+            连接可用返回 True，否则返回 False。
         """
-        从指定类型的连接池获取一个连接
 
-        :param pool_type: 连接池类型，normal/stream
-        :return: 连接对象
+        try:
+            with self.get_connection(pool_type) as conn:
+                conn.ping(reconnect=False)
+        except Exception:
+            return False
+
+        return True
+
+    def close(self) -> None:
+        """关闭所有连接池。
+
+        应在所有查询任务结束后调用，不要与正在执行的查询并发关闭。
         """
-        if pool_type == "stream":
-            pool = self._get_or_create_stream_pool()
-        else:
-            pool = self._get_or_create_normal_pool()
-        return pool.connection()
+
+        with self._pool_lock:
+            normal_pool = self._normal_pool
+            stream_pool = self._stream_pool
+
+            self._normal_pool = None
+            self._stream_pool = None
+
+            if normal_pool is not None:
+                normal_pool.close()
+
+            if stream_pool is not None:
+                stream_pool.close()
+
+    def __enter__(self) -> MySqlClient:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: Any,
+        exc_val: Any,
+        exc_tb: Any,
+    ) -> None:
+        self.close()
+
+    # ==================== 内部辅助方法 ====================
+
+    @staticmethod
+    def _validate_batch_size(batch_size: int) -> None:
+        """检查批次大小。"""
+
+        if isinstance(batch_size, bool) or not isinstance(batch_size, int):
+            raise TypeError("batch_size 必须是整数")
+
+        if batch_size <= 0:
+            raise ValueError("batch_size 必须大于 0")
+
+    @staticmethod
+    def _get_fetch_meta(cursor: Any) -> FetchMeta:
+        """获取查询元数据快照。"""
+
+        description = cursor.description
+
+        return FetchMeta(
+            description=(
+                tuple(tuple(item) for item in description) if description is not None else None
+            ),
+            rowcount=cursor.rowcount,
+        )
+
+    # ==================== 查询方法 ====================
 
     def fetchone(
-        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Optional[Union[Dict[str, Any], Tuple[Any, ...]]]:
-        """
-        查询单条记录
-        :param sql: SQL 语句
-        :param args: 参数化查询的参数，元组或字典类型
-        :return: 单条记录
-        """
-        with self.get_connection("normal") as conn:
+        self,
+        sql: str,
+        args: QueryArgs = None,
+    ) -> Row | None:
+        """查询单条记录。"""
+
+        with self.get_connection() as conn:
             cursor = conn.cursor()
             try:
                 cursor.execute(sql, args)
-                result = cursor.fetchone()
-                return result
+                return cursor.fetchone()
             finally:
                 cursor.close()
 
-    def fetchone_with_desc(self, sql, args=None):
-        """ """
-        with self.get_connection("normal") as conn:
+    def fetchone_with_meta(
+        self,
+        sql: str,
+        args: QueryArgs = None,
+    ) -> tuple[Row | None, FetchMeta]:
+        """查询单条记录，同时返回元数据。"""
+
+        with self.get_connection() as conn:
             cursor = conn.cursor()
             try:
                 cursor.execute(sql, args)
                 row = cursor.fetchone()
-                desc = cursor.description
-                return row, desc
+                meta = self._get_fetch_meta(cursor)
+                return row, meta
+            finally:
+                cursor.close()
+
+    def fetchall(
+        self,
+        sql: str,
+        args: QueryArgs = None,
+    ) -> list[Row]:
+        """查询所有记录。"""
+
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            try:
+                cursor.execute(sql, args)
+                return cursor.fetchall()
+            finally:
+                cursor.close()
+
+    def fetchall_with_meta(
+        self,
+        sql: str,
+        args: QueryArgs = None,
+    ) -> tuple[list[Row], FetchMeta]:
+        """查询所有记录，同时返回元数据。"""
+
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            try:
+                cursor.execute(sql, args)
+                results = cursor.fetchall()
+                meta = self._get_fetch_meta(cursor)
+                return results, meta
             finally:
                 cursor.close()
 
@@ -177,20 +368,20 @@ class MySqlClient:
         self,
         sql: str,
         batch_size: int = 100,
-        args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
-    ) -> Generator[Any, None, None]:
-        """
-        分批获取所有数据，每批返回一次
+        args: QueryArgs = None,
+    ) -> Generator[list[Row], None, None]:
+        """分批返回查询结果。
 
-        :param sql: SQL 语句
-        :param batch_size: 每批的数量，默认 100
-        :param args: 参数化查询的参数，元组或字典类型
-        :return: 生成器，每次返回一批数据
+        注意：使用普通游标，execute() 时结果集可能已全部缓存到客户端。
         """
-        with self.get_connection("normal") as conn:
+
+        self._validate_batch_size(batch_size)
+
+        with self.get_connection() as conn:
             cursor = conn.cursor()
             try:
                 cursor.execute(sql, args)
+
                 while True:
                     batch = cursor.fetchmany(batch_size)
                     if not batch:
@@ -199,172 +390,194 @@ class MySqlClient:
             finally:
                 cursor.close()
 
-    def fetchall(
-        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Sequence[Any]:
-        """
-        查询所有记录
-        :param sql: SQL 语句
-        :param args: 参数化查询的参数，元组或字典类型
-        :return: 所有记录列表
-        """
-        with self.get_connection("normal") as conn:
-            cursor = conn.cursor()
-            try:
-                cursor.execute(sql, args)
-                results = cursor.fetchall()
-                return results
-            finally:
-                cursor.close()
-
-    def fetchall_with_desc(
-        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[Sequence[Any], Optional[Tuple[Any, ...]]]:
-        """
-        查询所有记录，同时返回列描述信息
-        :return: (结果列表, cursor.description)
-        """
-        with self.get_connection("normal") as conn:
-            cursor = conn.cursor()
-            try:
-                cursor.execute(sql, args)
-                results = cursor.fetchall()
-                desc = cursor.description  # 列元数据
-                return results, desc
-            finally:
-                cursor.close()
-
     def fetch_iter(
         self,
         sql: str,
         batch_size: int = 1000,
-        args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
-    ) -> Generator[Any, None, None]:
+        args: QueryArgs = None,
+    ) -> Generator[Row, None, None]:
+        """流式查询，逐条返回记录。
+
+        使用 SSCursor，避免在客户端缓存整个结果集。
         """
-        流式查询，需要返回大数量时使用
-        使用服务端游标(SSCursor)逐批获取数据，避免内存溢出
-        :param sql: SQL 语句
-        :param batch_size: 每批获取的记录数，默认 1000
-        :param args: 参数化查询的参数，元组或字典类型
-        :return: 生成器，可以迭代获取每条记录
-        """
+
+        self._validate_batch_size(batch_size)
+
         with self.get_connection("stream") as conn:
             cursor = conn.cursor()
             try:
                 cursor.execute(sql, args)
+
                 while True:
                     results = cursor.fetchmany(batch_size)
                     if not results:
                         break
-                    for row in results:
-                        yield row
+
+                    yield from results
             finally:
                 cursor.close()
 
     def fetch_val(
         self,
         sql: str,
-        args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
+        args: QueryArgs = None,
         column: int = 0,
     ) -> Any:
+        """查询单个值。
+
+        column: 列索引，从 0 开始。
         """
-        查询单个值
-        :param sql: SQL 语句
-        :param args: 参数化查询的参数，元组或字典类型
-        :param column: 要返回的列索引（默认为第 0 列）
-        :return: 单个值
-        """
-        with self.get_connection("normal") as conn:
+
+        if isinstance(column, bool) or not isinstance(column, int):
+            raise TypeError("column 必须是整数")
+
+        with self.get_connection() as conn:
             cursor = conn.cursor()
             try:
                 cursor.execute(sql, args)
                 result = cursor.fetchone()
+
                 if result is None:
                     return None
+
                 if isinstance(result, dict):
-                    # 如果是字典，通过列名或位置获取
-                    columns = [desc[0] for desc in cursor.description]
-                    column_name = columns[column]
-                    return result.get(column_name)
-                else:
-                    # 如果是元组，通过位置获取
-                    return result[column]
+                    columns = self._get_fetch_meta(cursor).columns
+                    return result.get(columns[column])
+
+                return result[column]
             finally:
                 cursor.close()
+
+    # ==================== 数据操作方法 ====================
 
     def execute(
-        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+        self,
+        sql: str,
+        args: QueryArgs = None,
     ) -> int:
-        """
-        执行 SQL 语句（insert/update/delete 等）
-        :param sql: SQL 语句
-        :param args: 参数化查询的参数，元组或字典类型
-        :return: 受影响的行数
-        """
-        with self.get_connection("normal") as conn:
+        """执行 SQL，返回受影响的行数。"""
+
+        return self.execute_with_meta(sql, args).rowcount
+
+    def execute_with_meta(
+        self,
+        sql: str,
+        args: QueryArgs = None,
+    ) -> ExecuteMeta:
+        """执行 SQL，同时返回执行元数据。"""
+
+        with self.get_connection() as conn:
             cursor = conn.cursor()
             try:
-                result = cursor.execute(sql, args)
-                conn.commit()
-                return result
-            except Exception as e:
-                conn.rollback()
-                raise e
+                cursor.execute(sql, args)
+
+                return ExecuteMeta(
+                    rowcount=cursor.rowcount,
+                    lastrowid=cursor.lastrowid,
+                )
             finally:
                 cursor.close()
 
-    def executemany(self, sql: str, sqlDataList: Sequence[Sequence[Any]]) -> int:
-        """
-        批量执行 SQL 语句
-        :param sql: SQL 语句
-        :param sqlDataList: 数据列表，如 [['a','b','c'], ['d','f','e']]
-        :return: lastrowid
-        """
-        with self.get_connection("normal") as conn:
+    def executemany(
+        self,
+        sql: str,
+        args_list: Sequence[Sequence[Any] | Mapping[str, Any]],
+    ) -> int:
+        """批量执行 SQL，返回受影响的行数。"""
+
+        with self.get_connection() as conn:
             cursor = conn.cursor()
             try:
-                cursor.executemany(sql, sqlDataList)
-                conn.commit()
-                lastrowid = getattr(cursor, "lastrowid", 0)
-                return lastrowid
-            except Exception as e:
-                conn.rollback()
-                raise e
+                cursor.executemany(sql, args_list)
+                return cursor.rowcount
             finally:
                 cursor.close()
 
+    # ==================== 事务方法 ====================
+
+    @contextmanager
+    def transaction(self) -> Generator[Any, None, None]:
+        """事务上下文管理器，返回共享同一连接的游标。
+
+        块内全部语句成功后自动提交，出现任意异常时回滚。事务内请使用
+        返回的游标执行 SQL，不要调用客户端自身的 execute / fetch 系列
+        方法，那些方法会从连接池另取连接。
+
+        Yields:
+            当前事务的游标。
+        """
+
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            try:
+                conn.begin()
+                yield cursor
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            finally:
+                cursor.close()
+
+
+# ==================== 使用示例 ====================
 
 if __name__ == "__main__":
-    # 连接信息通过环境变量提供，避免把主机/账号/密码写进代码
-    mysql_client = MySqlClient(
+    with MySqlClient(
         host=os.getenv("MYSQL_HOST", "127.0.0.1"),
         user=os.getenv("MYSQL_USER", ""),
         passwd=os.getenv("MYSQL_PASSWORD", ""),
         db=os.getenv("MYSQL_DB", ""),
         port=int(os.getenv("MYSQL_PORT", "3306")),
-    )
+    ) as client:
+        # 单条查询
+        result = client.fetchone("SELECT * FROM userdata.dict_professionalterm LIMIT 1")
+        print("fetchone:", result)
 
-    # 首次普通查询时创建普通连接池
-    sql = "select * from userdata.dict_professionalterm limit 1"
-    result = mysql_client.fetchone(sql)
-    print("fetchone:", result)
+        # 查询元数据
+        result, meta = client.fetchone_with_meta(
+            "SELECT * FROM userdata.dict_professionalterm LIMIT 1"
+        )
+        print("columns:", meta.columns)
 
-    # 分批获取数据
-    total_count = 0
-    for batch in mysql_client.fetchmany(
-        "select * from userdata.dict_professionalterm limit 25", batch_size=5
-    ):
-        print("当前批次数量:", len(batch))
-        total_count += len(batch)
-    print("fetchmany total:", total_count)
+        # 普通分批查询
+        from contextlib import closing
 
-    # 流式连接池已创建，复用连接
-    sql = "select * from userdata.dict_professionalterm limit 5"
-    results = mysql_client.fetchall(sql)
-    print("fetchall count:", len(results))
+        total_count = 0
+        with closing(
+            client.fetchmany(
+                "SELECT * FROM userdata.dict_professionalterm LIMIT 25",
+                batch_size=5,
+            )
+        ) as batches:
+            for batch in batches:
+                total_count += len(batch)
 
-    # 首次流式查询时创建独立的流式连接池
-    count = 0
-    for row in mysql_client.fetch_iter("select * from userdata.dict_professionalterm limit 10"):
-        count += 1
-    print("fetch_iter:", count)
+        print("fetchmany total:", total_count)
+
+        # 查询单个值
+        value = client.fetch_val("SELECT COUNT(*) FROM userdata.dict_professionalterm")
+        print("fetch_val:", value)
+
+        # 流式查询
+        count = 0
+        with closing(
+            client.fetch_iter("SELECT * FROM userdata.dict_professionalterm LIMIT 10")
+        ) as rows:
+            for row in rows:
+                count += 1
+
+        print("fetch_iter:", count)
+
+        # 执行 SQL
+        # affected_rows = client.execute(
+        #     "UPDATE users SET name=%s WHERE id=%s",
+        #     ("Tom", 1),
+        # )
+
+        # 执行 SQL 并获取元数据
+        # meta = client.execute_with_meta(
+        #     "INSERT INTO users(name) VALUES (%s)",
+        #     ("Tom",),
+        # )
+        # print(meta.rowcount, meta.lastrowid)

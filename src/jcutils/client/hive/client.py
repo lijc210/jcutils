@@ -4,6 +4,10 @@ Created on 2016/11/22 0022 17:31
 Desc: python下远程查询hive
 """
 
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import Any, Generator, List, Optional, Tuple
+
 try:
     from pyhive import hive
 except ModuleNotFoundError:
@@ -12,6 +16,24 @@ except ModuleNotFoundError:
     )
 except Exception as e:
     raise ImportError(f"pyhive 导入失败: {e}")
+
+
+@dataclass(frozen=True)
+class FetchMeta:
+    """查询元数据快照。
+
+    description: 游标列描述，非查询语句为 None。
+    rowcount: 驱动返回的行数；具体含义取决于游标类型和 SQL。
+    """
+
+    description: Optional[Tuple[Tuple[Any, ...], ...]] = None
+    rowcount: int = -1
+
+    @property
+    def columns(self) -> List[str]:
+        """返回列名列表。"""
+
+        return [column[0] for column in self.description or ()]
 
 
 class HiveClient:
@@ -35,34 +57,81 @@ class HiveClient:
         conn.close()
         return results
 
-    def fetchone_with_desc(self, sql):
+    def ping(self) -> bool:
+        """检查数据库连接是否可用。
+
+        :return: 连接可用返回 True，否则返回 False
         """
-        查询单条记录，同时返回列描述信息
+        try:
+            conn, cursor = self.Conn()
+            try:
+                cursor.execute("SELECT 1")
+                cursor.fetchone()
+            finally:
+                cursor.close()
+                conn.close()
+        except Exception:
+            return False
+        return True
+
+    @contextmanager
+    def transaction(self) -> Generator[Any, None, None]:
+        """事务上下文管理器，返回共享同一连接的游标。
+
+        Hive 不支持事务，此方法仅用于统一接口：块内异常会直接抛出，
+        不会执行提交或回滚。
+        """
+        conn, cursor = self.Conn()
+        try:
+            yield cursor
+        finally:
+            cursor.close()
+            conn.close()
+
+    def fetchone_with_meta(self, sql: str) -> Tuple[Any, FetchMeta]:
+        """
+        查询单条记录，同时返回元数据
         :param sql: SQL 语句
-        :return: (单条记录, cursor.description)
+        :return: (单条记录, FetchMeta)
         """
         conn, cursor = self.Conn()
         try:
             cursor.execute(sql)
             row = cursor.fetchone()
-            desc = cursor.description
-            return row, desc
+            description = cursor.description
+            meta = FetchMeta(
+                description=(
+                    tuple(tuple(item) for item in description)
+                    if description is not None
+                    else None
+                ),
+                rowcount=getattr(cursor, "rowcount", -1),
+            )
+            return row, meta
         finally:
             cursor.close()
             conn.close()
 
-    def fetchall_with_desc(self, sql):
+    def fetchall_with_meta(self, sql: str) -> Tuple[List[Any], FetchMeta]:
         """
-        查询所有记录，同时返回列描述信息
+        查询所有记录，同时返回元数据
         :param sql: SQL 语句
-        :return: (结果列表, cursor.description)
+        :return: (结果列表, FetchMeta)
         """
         conn, cursor = self.Conn()
         try:
             cursor.execute(sql)
             results = cursor.fetchall()
-            desc = cursor.description
-            return results, desc
+            description = cursor.description
+            meta = FetchMeta(
+                description=(
+                    tuple(tuple(item) for item in description)
+                    if description is not None
+                    else None
+                ),
+                rowcount=getattr(cursor, "rowcount", -1),
+            )
+            return results, meta
         finally:
             cursor.close()
             conn.close()

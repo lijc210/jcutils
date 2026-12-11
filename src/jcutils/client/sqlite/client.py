@@ -9,9 +9,29 @@ SQLite3 连接客户端，内部使用 with 上下文管理器自动管理连接
 
 import logging
 import sqlite3
+from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import Any, Dict, Generator, List, Literal, Optional, Sequence, Tuple, Union
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class FetchMeta:
+    """查询元数据快照。
+
+    description: 游标列描述，非查询语句为 None。
+    rowcount: 驱动返回的行数；具体含义取决于游标类型和 SQL。
+    """
+
+    description: Optional[Tuple[Tuple[Any, ...], ...]] = None
+    rowcount: int = -1
+
+    @property
+    def columns(self) -> List[str]:
+        """返回列名列表。"""
+
+        return [column[0] for column in self.description or ()]
 
 
 class Sqlite3Client:
@@ -71,6 +91,23 @@ class Sqlite3Client:
         cursor = conn.cursor()
         return cursor
 
+    def ping(self) -> bool:
+        """检查数据库连接是否可用。
+
+        :return: 连接可用返回 True，否则返回 False
+        """
+        try:
+            with self.get_connection() as conn:
+                cursor = self.get_cursor(conn)
+                try:
+                    cursor.execute("SELECT 1")
+                    cursor.fetchone()
+                finally:
+                    cursor.close()
+        except sqlite3.Error:
+            return False
+        return True
+
     def fetchone(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
     ) -> Optional[Union[Dict[str, Any], Tuple[Any, ...]]]:
@@ -92,14 +129,14 @@ class Sqlite3Client:
             finally:
                 cursor.close()
 
-    def fetchone_with_desc(
+    def fetchone_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[Optional[Union[Dict[str, Any], Tuple[Any, ...]]], Optional[Tuple[Any, ...]]]:
+    ) -> Tuple[Optional[Union[Dict[str, Any], Tuple[Any, ...]]], FetchMeta]:
         """
-        查询单条记录，同时返回列描述信息
+        查询单条记录，同时返回元数据
         :param sql: SQL 语句
         :param args: 参数化查询的参数，元组或字典类型
-        :return: (单条记录, cursor.description)
+        :return: (单条记录, FetchMeta)
         """
         with self.get_connection() as conn:
             cursor = self.get_cursor(conn)
@@ -109,10 +146,18 @@ class Sqlite3Client:
                 else:
                     cursor.execute(sql, args)
                 row = cursor.fetchone()
-                desc = cursor.description
-                return row, desc
+                description = cursor.description
+                meta = FetchMeta(
+                    description=(
+                        tuple(tuple(item) for item in description)
+                        if description is not None
+                        else None
+                    ),
+                    rowcount=cursor.rowcount,
+                )
+                return row, meta
             except sqlite3.Error as e:
-                logger.error(f"fetchone_with_desc 查询失败: {e}")
+                logger.error(f"fetchone_with_meta 查询失败: {e}")
                 raise e
             finally:
                 cursor.close()
@@ -167,14 +212,14 @@ class Sqlite3Client:
             finally:
                 cursor.close()
 
-    def fetchall_with_desc(
+    def fetchall_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[List[Any], Optional[Tuple[Any, ...]]]:
+    ) -> Tuple[List[Any], FetchMeta]:
         """
-        查询所有记录，同时返回列描述信息
+        查询所有记录，同时返回元数据
         :param sql: SQL 语句
         :param args: 参数化查询的参数，元组或字典类型
-        :return: (结果列表, cursor.description)
+        :return: (结果列表, FetchMeta)
         """
         with self.get_connection() as conn:
             cursor = self.get_cursor(conn)
@@ -184,10 +229,18 @@ class Sqlite3Client:
                 else:
                     cursor.execute(sql, args)
                 results = cursor.fetchall()
-                desc = cursor.description  # 列元数据
-                return results, desc
+                description = cursor.description
+                meta = FetchMeta(
+                    description=(
+                        tuple(tuple(item) for item in description)
+                        if description is not None
+                        else None
+                    ),
+                    rowcount=cursor.rowcount,
+                )
+                return results, meta
             except sqlite3.Error as e:
-                logger.error(f"fetchall_with_desc 查询失败: {e}")
+                logger.error(f"fetchall_with_meta 查询失败: {e}")
                 raise e
             finally:
                 cursor.close()
@@ -269,17 +322,17 @@ class Sqlite3Client:
             finally:
                 cursor.close()
 
-    def transaction(self, sql_list: List[str]) -> None:
-        """
-        在事务中执行多个 SQL 语句
+    @contextmanager
+    def transaction(self) -> Generator[Any, None, None]:
+        """事务上下文管理器，返回共享同一连接的游标。
 
-        :param sql_list: SQL 语句列表
+        块内全部语句成功后自动提交，出现任意异常时回滚。
         """
         with self.get_connection() as conn:
             cursor = self.get_cursor(conn)
             try:
-                for sql in sql_list:
-                    cursor.execute(sql)
+                cursor.execute("BEGIN")
+                yield cursor
                 conn.commit()
             except sqlite3.Error as e:
                 conn.rollback()
@@ -362,9 +415,7 @@ if __name__ == "__main__":
     print("fetchone (tuple):", result_tuple)
 
     # 事务示例
-    transaction_sqls = [
-        "UPDATE COMPANY SET SALARY = SALARY * 1.1 WHERE NAME = 'Paul'",
-        "UPDATE COMPANY SET SALARY = SALARY * 1.05 WHERE NAME = 'Allen'",
-    ]
-    sqlite3_client.transaction(transaction_sqls)
+    with sqlite3_client.transaction() as cursor:
+        cursor.execute("UPDATE COMPANY SET SALARY = SALARY * 1.1 WHERE NAME = 'Paul'")
+        cursor.execute("UPDATE COMPANY SET SALARY = SALARY * 1.05 WHERE NAME = 'Allen'")
     print("事务执行成功")

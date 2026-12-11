@@ -7,13 +7,33 @@ pip install clickhouse-connect
 """
 
 import os
-from typing import Any, Dict, Generator, Optional, Sequence, Tuple, Union
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import Any, Dict, Generator, List, Optional, Sequence, Tuple, Union
 
 try:
     import clickhouse_connect
     from clickhouse_connect.driver.client import Client
 except ImportError:
     raise ImportError("请先安装：pip install clickhouse-connect")
+
+
+@dataclass(frozen=True)
+class FetchMeta:
+    """查询元数据快照。
+
+    description: 游标列描述，非查询语句为 None。
+    rowcount: 驱动返回的行数；具体含义取决于游标类型和 SQL。
+    """
+
+    description: Optional[Tuple[Tuple[Any, ...], ...]] = None
+    rowcount: int = -1
+
+    @property
+    def columns(self) -> List[str]:
+        """返回列名列表。"""
+
+        return [column[0] for column in self.description or ()]
 
 
 class ClickhouseConnectClient:
@@ -62,6 +82,33 @@ class ClickhouseConnectClient:
             settings={"max_execution_time": self.max_execution_time},
         )
 
+    def ping(self) -> bool:
+        """检查数据库连接是否可用。
+
+        :return: 连接可用返回 True，否则返回 False
+        """
+        try:
+            client = self.get_client()
+            try:
+                return bool(client.ping())
+            finally:
+                client.close()
+        except Exception:
+            return False
+
+    @contextmanager
+    def transaction(self) -> Generator[Client, None, None]:
+        """事务上下文管理器，返回共享同一连接的 Client。
+
+        ClickHouse 不支持事务，此方法仅用于统一接口：块内异常会直接抛出，
+        不会执行提交或回滚。
+        """
+        client = self.get_client()
+        try:
+            yield client
+        finally:
+            client.close()
+
     def fetchone(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
     ) -> Optional[Dict[str, Any]]:
@@ -81,22 +128,23 @@ class ClickhouseConnectClient:
         finally:
             client.close()
 
-    def fetchone_with_desc(
+    def fetchone_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[Optional[Dict[str, Any]], Optional[Sequence[Any]]]:
+    ) -> Tuple[Optional[Dict[str, Any]], FetchMeta]:
         """
-        查询单条记录，同时返回列描述信息
+        查询单条记录，同时返回元数据
         :param sql: SQL 语句
         :param args: 参数化查询的参数
-        :return: (单条记录字典, 列描述信息)，列描述信息为 [(列名, 列类型), ...]
+        :return: (单条记录字典, FetchMeta)，description 为 ((列名, 列类型), ...)
         """
         client = self.get_client()
         try:
             result = client.query(sql, parameters=args)
-            desc = list(zip(result.column_names, result.column_types))
+            description = tuple(zip(result.column_names, result.column_types))
+            meta = FetchMeta(description=description, rowcount=len(result.result_rows))
             if not result.result_rows:
-                return None, desc
-            return dict(zip(result.column_names, result.result_rows[0])), desc
+                return None, meta
+            return dict(zip(result.column_names, result.result_rows[0])), meta
         finally:
             client.close()
 
@@ -142,21 +190,22 @@ class ClickhouseConnectClient:
         finally:
             client.close()
 
-    def fetchall_with_desc(
+    def fetchall_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[Sequence[Dict[str, Any]], Optional[Sequence[Any]]]:
+    ) -> Tuple[Sequence[Dict[str, Any]], FetchMeta]:
         """
-        查询所有记录，同时返回列描述信息
+        查询所有记录，同时返回元数据
         :param sql: SQL 语句
         :param args: 参数化查询的参数
-        :return: (记录字典列表, 列描述信息)，列描述信息为 [(列名, 列类型), ...]
+        :return: (记录字典列表, FetchMeta)，description 为 ((列名, 列类型), ...)
         """
         client = self.get_client()
         try:
             result = client.query(sql, parameters=args)
             columns = result.column_names
-            desc = list(zip(columns, result.column_types))
-            return [dict(zip(columns, row)) for row in result.result_rows], desc
+            description = tuple(zip(columns, result.column_types))
+            meta = FetchMeta(description=description, rowcount=len(result.result_rows))
+            return [dict(zip(columns, row)) for row in result.result_rows], meta
         finally:
             client.close()
 

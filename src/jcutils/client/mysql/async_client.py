@@ -8,6 +8,8 @@ MySQL 异步连接池客户端，内部使用 async with 上下文管理器自�
 """
 
 import os
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from typing import Any, AsyncGenerator, Dict, List, Optional, Sequence, Tuple, Union
 
 try:
@@ -17,6 +19,24 @@ except ModuleNotFoundError:
     raise ImportError("请先安装：pip install aiomysql or uv add aiomysql")
 except Exception as e:
     raise ImportError(f"aiomysql 导入失败: {e}")
+
+
+@dataclass(frozen=True)
+class FetchMeta:
+    """查询元数据快照。
+
+    description: 游标列描述，非查询语句为 None。
+    rowcount: 驱动返回的行数；具体含义取决于游标类型和 SQL。
+    """
+
+    description: Optional[Tuple[Tuple[Any, ...], ...]] = None
+    rowcount: int = -1
+
+    @property
+    def columns(self) -> List[str]:
+        """返回列名列表。"""
+
+        return [column[0] for column in self.description or ()]
 
 
 class AsyncMySQLClient:
@@ -155,6 +175,35 @@ class AsyncMySQLClient:
             pool = await self._get_or_create_normal_pool()
         return pool.acquire()
 
+    async def ping(self) -> bool:
+        """检查数据库连接是否可用。
+
+        :return: 连接可用返回 True，否则返回 False
+        """
+        try:
+            async with await self.get_connection("normal") as conn:
+                await conn.ping(reconnect=False)
+        except Exception:
+            return False
+        return True
+
+    @asynccontextmanager
+    async def transaction(self) -> AsyncGenerator[Any, None]:
+        """事务上下文管理器，返回共享同一连接的游标。
+
+        块内全部语句成功后自动提交，出现任意异常时回滚。事务内请使用
+        返回的游标执行 SQL。
+        """
+        async with await self.get_connection("normal") as conn:
+            async with conn.cursor(self._get_cursor_class("normal")) as cursor:
+                try:
+                    await conn.begin()
+                    yield cursor
+                    await conn.commit()
+                except Exception:
+                    await conn.rollback()
+                    raise
+
     async def fetchone(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
     ) -> Optional[Union[Dict[str, Any], Tuple[Any, ...]]]:
@@ -174,22 +223,30 @@ class AsyncMySQLClient:
                     await conn.rollback()
                     raise e
 
-    async def fetchone_with_desc(
+    async def fetchone_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[Optional[Union[Dict[str, Any], Tuple[Any, ...]]], Optional[Tuple[Any, ...]]]:
+    ) -> Tuple[Optional[Union[Dict[str, Any], Tuple[Any, ...]]], FetchMeta]:
         """
-        查询单条记录，同时返回列描述信息
+        查询单条记录，同时返回元数据
         :param sql: SQL 语句
         :param args: 参数化查询的参数，元组或字典类型
-        :return: (单条记录, cursor.description)
+        :return: (单条记录, FetchMeta)
         """
         async with await self.get_connection("normal") as conn:
             async with conn.cursor(self._get_cursor_class("normal")) as cursor:
                 try:
                     await cursor.execute(sql, args)
                     row = await cursor.fetchone()
-                    desc = cursor.description
-                    return row, desc
+                    description = cursor.description
+                    meta = FetchMeta(
+                        description=(
+                            tuple(tuple(item) for item in description)
+                            if description is not None
+                            else None
+                        ),
+                        rowcount=cursor.rowcount,
+                    )
+                    return row, meta
                 except Exception as e:
                     await conn.rollback()
                     raise e
@@ -240,22 +297,30 @@ class AsyncMySQLClient:
                     await conn.rollback()
                     raise e
 
-    async def fetchall_with_desc(
+    async def fetchall_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[List[Any], Optional[Tuple[Any, ...]]]:
+    ) -> Tuple[List[Any], FetchMeta]:
         """
-        查询所有记录，同时返回列描述信息
+        查询所有记录，同时返回元数据
         :param sql: SQL 语句
         :param args: 参数化查询的参数，元组或字典类型
-        :return: (结果列表, cursor.description)
+        :return: (结果列表, FetchMeta)
         """
         async with await self.get_connection("normal") as conn:
             async with conn.cursor(self._get_cursor_class("normal")) as cursor:
                 try:
                     await cursor.execute(sql, args)
                     results = await cursor.fetchall()
-                    desc = cursor.description  # 列元数据
-                    return results, desc
+                    description = cursor.description
+                    meta = FetchMeta(
+                        description=(
+                            tuple(tuple(item) for item in description)
+                            if description is not None
+                            else None
+                        ),
+                        rowcount=cursor.rowcount,
+                    )
+                    return results, meta
                 except Exception as e:
                     await conn.rollback()
                     raise e

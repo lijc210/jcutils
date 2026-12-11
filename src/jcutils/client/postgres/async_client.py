@@ -8,6 +8,8 @@ Desc: PostgreSQL 异步连接池客户端，内部使用 async with 上下文管
 """
 
 import logging
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from typing import Any, AsyncGenerator, Dict, List, Optional, Sequence, Tuple, Union
 
 logger = logging.getLogger(__name__)
@@ -18,6 +20,24 @@ except ModuleNotFoundError:
     raise ImportError("请先安装：pip install asyncpg or uv add asyncpg")
 except Exception as e:
     raise ImportError(f"asyncpg 导入失败: {e}")
+
+
+@dataclass(frozen=True)
+class FetchMeta:
+    """查询元数据快照。
+
+    description: 游标列描述，非查询语句为 None。
+    rowcount: 驱动返回的行数；具体含义取决于游标类型和 SQL。
+    """
+
+    description: Optional[Tuple[Tuple[Any, ...], ...]] = None
+    rowcount: int = -1
+
+    @property
+    def columns(self) -> List[str]:
+        """返回列名列表。"""
+
+        return [column[0] for column in self.description or ()]
 
 
 class AsyncPostgresClient:
@@ -121,6 +141,29 @@ class AsyncPostgresClient:
             pool = await self._get_or_create_normal_pool()
         return pool.acquire()
 
+    async def ping(self) -> bool:
+        """检查数据库连接是否可用。
+
+        :return: 连接可用返回 True，否则返回 False
+        """
+        try:
+            async with await self.get_connection("normal") as conn:
+                await conn.fetchval("SELECT 1")
+        except Exception:
+            return False
+        return True
+
+    @asynccontextmanager
+    async def transaction(self) -> AsyncGenerator[Any, None]:
+        """事务上下文管理器，返回共享同一连接的连接对象。
+
+        块内全部语句成功后自动提交，出现任意异常时回滚。asyncpg 没有
+        游标对象，请在块内直接使用返回的连接执行 SQL。
+        """
+        async with await self.get_connection("normal") as conn:
+            async with conn.transaction():
+                yield conn
+
     async def fetchone(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
     ) -> Optional[Union[Dict[str, Any], Tuple[Any, ...]]]:
@@ -143,14 +186,14 @@ class AsyncPostgresClient:
                 logger.error(f"fetchone 查询失败: {e}")
                 raise
 
-    async def fetchone_with_desc(
+    async def fetchone_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[Optional[Dict[str, Any]], Optional[Tuple[Any, ...]]]:
+    ) -> Tuple[Optional[Dict[str, Any]], FetchMeta]:
         """
-        查询单条记录，同时返回列描述信息
+        查询单条记录，同时返回元数据
         :param sql: SQL 语句
         :param args: 参数化查询的参数，元组或字典类型
-        :return: (单条记录, 列描述信息)，列描述信息为 ((列名,), ...)
+        :return: (单条记录, FetchMeta)，description 为 ((列名,), ...)
         """
         async with await self.get_connection("normal") as conn:
             try:
@@ -162,10 +205,15 @@ class AsyncPostgresClient:
                 else:
                     row = await stmt.fetchrow(*args)
                 attributes = stmt.get_attributes()
-                desc = tuple((attr.name,) for attr in attributes) if attributes else None
-                return (dict(row) if row is not None else None), desc
+                meta = FetchMeta(
+                    description=(
+                        tuple((attr.name,) for attr in attributes) if attributes else None
+                    ),
+                    rowcount=-1,
+                )
+                return (dict(row) if row is not None else None), meta
             except Exception as e:
-                logger.error(f"fetchone_with_desc 查询失败: {e}")
+                logger.error(f"fetchone_with_meta 查询失败: {e}")
                 raise
 
     async def fetchmany(
@@ -219,14 +267,14 @@ class AsyncPostgresClient:
                 logger.error(f"fetchall 查询失败: {e}")
                 raise
 
-    async def fetchall_with_desc(
+    async def fetchall_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[List[Any], Optional[Tuple[Any, ...]]]:
+    ) -> Tuple[List[Any], FetchMeta]:
         """
-        查询所有记录，同时返回列描述信息
+        查询所有记录，同时返回元数据
         :param sql: SQL 语句
         :param args: 参数化查询的参数，元组或字典类型
-        :return: (结果列表, 列描述信息)，列描述信息为 ((列名,), ...)
+        :return: (结果列表, FetchMeta)，description 为 ((列名,), ...)
         """
         async with await self.get_connection("normal") as conn:
             try:
@@ -238,10 +286,15 @@ class AsyncPostgresClient:
                 else:
                     results = await stmt.fetch(*args)
                 attributes = stmt.get_attributes()
-                desc = tuple((attr.name,) for attr in attributes) if attributes else None
-                return [dict(row) for row in results], desc
+                meta = FetchMeta(
+                    description=(
+                        tuple((attr.name,) for attr in attributes) if attributes else None
+                    ),
+                    rowcount=-1,
+                )
+                return [dict(row) for row in results], meta
             except Exception as e:
-                logger.error(f"fetchall_with_desc 查询失败: {e}")
+                logger.error(f"fetchall_with_meta 查询失败: {e}")
                 raise
 
     async def fetch_iter(
