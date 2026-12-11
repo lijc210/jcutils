@@ -92,8 +92,36 @@ class Sqlite3Client:
             finally:
                 cursor.close()
 
+    def fetchone_with_desc(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> Tuple[Optional[Union[Dict[str, Any], Tuple[Any, ...]]], Optional[Tuple[Any, ...]]]:
+        """
+        查询单条记录，同时返回列描述信息
+        :param sql: SQL 语句
+        :param args: 参数化查询的参数，元组或字典类型
+        :return: (单条记录, cursor.description)
+        """
+        with self.get_connection() as conn:
+            cursor = self.get_cursor(conn)
+            try:
+                if args is None:
+                    cursor.execute(sql)
+                else:
+                    cursor.execute(sql, args)
+                row = cursor.fetchone()
+                desc = cursor.description
+                return row, desc
+            except sqlite3.Error as e:
+                logger.error(f"fetchone_with_desc 查询失败: {e}")
+                raise e
+            finally:
+                cursor.close()
+
     def fetchmany(
-        self, sql: str, batch_size: int = 100, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+        self,
+        sql: str,
+        batch_size: int = 100,
+        args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
     ) -> Generator[Any, None, None]:
         """
         分批获取所有数据，每批返回一次
@@ -118,7 +146,9 @@ class Sqlite3Client:
             finally:
                 cursor.close()
 
-    def fetchall(self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None) -> List[Any]:
+    def fetchall(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> List[Any]:
         """
         查询所有记录
         :param sql: SQL 语句
@@ -137,8 +167,36 @@ class Sqlite3Client:
             finally:
                 cursor.close()
 
+    def fetchall_with_desc(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> Tuple[List[Any], Optional[Tuple[Any, ...]]]:
+        """
+        查询所有记录，同时返回列描述信息
+        :param sql: SQL 语句
+        :param args: 参数化查询的参数，元组或字典类型
+        :return: (结果列表, cursor.description)
+        """
+        with self.get_connection() as conn:
+            cursor = self.get_cursor(conn)
+            try:
+                if args is None:
+                    cursor.execute(sql)
+                else:
+                    cursor.execute(sql, args)
+                results = cursor.fetchall()
+                desc = cursor.description  # 列元数据
+                return results, desc
+            except sqlite3.Error as e:
+                logger.error(f"fetchall_with_desc 查询失败: {e}")
+                raise e
+            finally:
+                cursor.close()
+
     def fetch_iter(
-        self, sql: str, batch_size: int = 1000, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+        self,
+        sql: str,
+        batch_size: int = 1000,
+        args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
     ) -> Generator[Any, None, None]:
         """
         流式查询，需要返回大数量时使用
@@ -164,7 +222,9 @@ class Sqlite3Client:
             finally:
                 cursor.close()
 
-    def execute(self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None) -> int:
+    def execute(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> int:
         """
         执行 SQL 语句（insert/update/delete 等）
         :param sql: SQL 语句

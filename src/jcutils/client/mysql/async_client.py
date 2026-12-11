@@ -174,8 +174,31 @@ class AsyncMySQLClient:
                     await conn.rollback()
                     raise e
 
+    async def fetchone_with_desc(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> Tuple[Optional[Union[Dict[str, Any], Tuple[Any, ...]]], Optional[Tuple[Any, ...]]]:
+        """
+        查询单条记录，同时返回列描述信息
+        :param sql: SQL 语句
+        :param args: 参数化查询的参数，元组或字典类型
+        :return: (单条记录, cursor.description)
+        """
+        async with await self.get_connection("normal") as conn:
+            async with conn.cursor(self._get_cursor_class("normal")) as cursor:
+                try:
+                    await cursor.execute(sql, args)
+                    row = await cursor.fetchone()
+                    desc = cursor.description
+                    return row, desc
+                except Exception as e:
+                    await conn.rollback()
+                    raise e
+
     async def fetchmany(
-        self, sql: str, batch_size: int = 100, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+        self,
+        sql: str,
+        batch_size: int = 100,
+        args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
     ) -> AsyncGenerator[List[Any], None]:
         """
         分批获取所有数据，每批返回一次
@@ -198,7 +221,9 @@ class AsyncMySQLClient:
                     await conn.rollback()
                     raise e
 
-    async def fetchall(self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None) -> List[Any]:
+    async def fetchall(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> List[Any]:
         """
         查询所有记录
         :param sql: SQL 语句
@@ -215,8 +240,31 @@ class AsyncMySQLClient:
                     await conn.rollback()
                     raise e
 
+    async def fetchall_with_desc(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> Tuple[List[Any], Optional[Tuple[Any, ...]]]:
+        """
+        查询所有记录，同时返回列描述信息
+        :param sql: SQL 语句
+        :param args: 参数化查询的参数，元组或字典类型
+        :return: (结果列表, cursor.description)
+        """
+        async with await self.get_connection("normal") as conn:
+            async with conn.cursor(self._get_cursor_class("normal")) as cursor:
+                try:
+                    await cursor.execute(sql, args)
+                    results = await cursor.fetchall()
+                    desc = cursor.description  # 列元数据
+                    return results, desc
+                except Exception as e:
+                    await conn.rollback()
+                    raise e
+
     async def fetch_iter(
-        self, sql: str, batch_size: int = 1000, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+        self,
+        sql: str,
+        batch_size: int = 1000,
+        args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
     ) -> AsyncGenerator[Any, None]:
         """
         流式查询，需要返回大数量时使用
@@ -272,7 +320,9 @@ class AsyncMySQLClient:
                     await conn.rollback()
                     raise e
 
-    async def execute(self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None) -> int:
+    async def execute(
+        self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
+    ) -> int:
         """
         执行 SQL 语句（insert/update/delete 等）
         :param sql: SQL 语句
@@ -359,7 +409,9 @@ if __name__ == "__main__":
 
             # 流式查询
             count = 0
-            async for row in mysql_client.fetch_iter("select * from userdata.dict_professionalterm limit 10"):
+            async for row in mysql_client.fetch_iter(
+                "select * from userdata.dict_professionalterm limit 10"
+            ):
                 count += 1
             print("fetch_iter:", count)
 

@@ -1,6 +1,6 @@
 [project]
 name = "jcutils"
-version = "0.9.12"
+version = "0.9.13"
 description = "python utils"
 authors = [{ name = "lijc210", email = "lijc210@gmail.com" }]
 readme = "README.md"

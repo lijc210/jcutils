@@ -7,7 +7,9 @@ Desc: python下远程查询hive
 try:
     from pyhive import hive
 except ModuleNotFoundError:
-    raise ImportError('请先安装：pip install pyhive thrift thrift_sasl or uv add "pyhive pyhive thrift thrift_sasl"')
+    raise ImportError(
+        '请先安装：pip install pyhive thrift thrift_sasl or uv add "pyhive pyhive thrift thrift_sasl"'
+    )
 except Exception as e:
     raise ImportError(f"pyhive 导入失败: {e}")
 
@@ -32,6 +34,38 @@ class HiveClient:
         cursor.close()
         conn.close()
         return results
+
+    def fetchone_with_desc(self, sql):
+        """
+        查询单条记录，同时返回列描述信息
+        :param sql: SQL 语句
+        :return: (单条记录, cursor.description)
+        """
+        conn, cursor = self.Conn()
+        try:
+            cursor.execute(sql)
+            row = cursor.fetchone()
+            desc = cursor.description
+            return row, desc
+        finally:
+            cursor.close()
+            conn.close()
+
+    def fetchall_with_desc(self, sql):
+        """
+        查询所有记录，同时返回列描述信息
+        :param sql: SQL 语句
+        :return: (结果列表, cursor.description)
+        """
+        conn, cursor = self.Conn()
+        try:
+            cursor.execute(sql)
+            results = cursor.fetchall()
+            desc = cursor.description
+            return results, desc
+        finally:
+            cursor.close()
+            conn.close()
 
 
 if __name__ == "__main__":
