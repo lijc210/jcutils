@@ -9,7 +9,20 @@ Desc: PostgreSQL 连接池客户端，内部使用 with 上下文管理器自动
 
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any, Dict, Generator, List, Optional, Sequence, Tuple, Union
+from typing import (
+    Any,
+    Dict,
+    Generator,
+    Generic,
+    List,
+    Literal,
+    Optional,
+    Sequence,
+    Tuple,
+    TypeAlias,
+    TypeVar,
+    Union,
+)
 
 try:
     from psycopg.rows import dict_row, tuple_row
@@ -38,7 +51,19 @@ class FetchMeta:
         return [column[0] for column in self.description or ()]
 
 
-class PostgresClient:
+CursorType: TypeAlias = Literal["dict", "tuple"]
+RowT = TypeVar("RowT", dict[str, Any], tuple[Any, ...])
+
+
+class _PostgresClientBase(Generic[RowT]):
+    """PostgreSQL 连接池客户端基类。
+
+    行类型由子类的 ``_cursorclass`` 决定：``DictPostgresClient`` 返回 dict，
+    ``TuplePostgresClient`` 返回 tuple。
+    """
+
+    _cursorclass: CursorType = "dict"
+
     def __init__(
         self,
         host: str = "",
@@ -46,7 +71,6 @@ class PostgresClient:
         passwd: str = "",
         db: str = "",
         port: int = 5432,
-        cursor_factory: str = "dict",
         min_size: int = 2,
         max_size: int = 10,
         max_idle: int = 300,
@@ -61,19 +85,21 @@ class PostgresClient:
         :param passwd: 密码
         :param db: 数据库名
         :param port: 端口号，默认 5432
-        :param cursor_factory: 游标类型，dict/普通
         :param min_size: 普通连接池最小连接数
         :param max_size: 普通连接池最大连接数
         :param max_idle: 连接最大空闲时间（秒）
         :param max_lifetime: 连接最大生命周期（秒）
         :param num_workers: 连接池工作线程数
         """
+        if self._cursorclass not in ("dict", "tuple"):
+            raise ValueError(f"不支持的游标类型: {self._cursorclass}，可选值为 dict / tuple")
+
         self.host = host
         self.user = user
         self.password = passwd
         self.dbname = db
         self.port = port
-        self.cursor_factory = cursor_factory
+        self.cursorclass = self._cursorclass
 
         # 普通连接池配置参数
         self.min_size = min_size
@@ -94,7 +120,7 @@ class PostgresClient:
 
     def _get_row_factory(self) -> Any:
         """根据配置获取行工厂类型"""
-        if self.cursor_factory == "dict":
+        if self.cursorclass == "dict":
             return dict_row
         else:
             return tuple_row
@@ -189,7 +215,7 @@ class PostgresClient:
 
     def fetchone(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Optional[Union[Dict[str, Any], Tuple[Any, ...]]]:
+    ) -> RowT | None:
         """
         查询单条记录
         :param sql: SQL 语句
@@ -204,7 +230,7 @@ class PostgresClient:
 
     def fetchone_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[Optional[Union[Dict[str, Any], Tuple[Any, ...]]], FetchMeta]:
+    ) -> tuple[RowT | None, FetchMeta]:
         """
         查询单条记录，同时返回元数据
         :param sql: SQL 语句
@@ -231,7 +257,7 @@ class PostgresClient:
         sql: str,
         batch_size: int = 100,
         args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
-    ) -> Generator[Any, None, None]:
+    ) -> Generator[list[RowT], None, None]:
         """
         分批获取所有数据，每批返回一次
 
@@ -251,7 +277,7 @@ class PostgresClient:
 
     def fetchall(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Sequence[Any]:
+    ) -> list[RowT]:
         """
         查询所有记录
         :param sql: SQL 语句
@@ -266,7 +292,7 @@ class PostgresClient:
 
     def fetchall_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[Sequence[Any], FetchMeta]:
+    ) -> tuple[list[RowT], FetchMeta]:
         """
         查询所有记录，同时返回元数据
         :param sql: SQL 语句
@@ -293,7 +319,7 @@ class PostgresClient:
         sql: str,
         batch_size: int = 1000,
         args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
-    ) -> Generator[Any, None, None]:
+    ) -> Generator[RowT, None, None]:
         """
         流式查询，需要返回大数量时使用
         使用服务端游标逐批获取数据，避免内存溢出
@@ -407,13 +433,29 @@ class PostgresClient:
         if self._stream_pool:
             self._stream_pool.close()
 
-    def __enter__(self) -> "PostgresClient":
+    def __enter__(self) -> "_PostgresClientBase[RowT]":
         """支持上下文管理器"""
         return self
 
     def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
         """退出时关闭连接池"""
         self.close()
+
+
+class DictPostgresClient(_PostgresClientBase[dict[str, Any]]):
+    """dict 行客户端。"""
+
+    _cursorclass: CursorType = "dict"
+
+
+class TuplePostgresClient(_PostgresClientBase[tuple[Any, ...]]):
+    """tuple 行客户端。"""
+
+    _cursorclass: CursorType = "tuple"
+
+
+class PostgresClient(DictPostgresClient):
+    """PostgreSQL 客户端，默认为 dict 行。"""
 
 
 if __name__ == "__main__":
@@ -423,7 +465,6 @@ if __name__ == "__main__":
         passwd="xxxxxxxxxxxx",
         db="data",
         port=5432,
-        cursor_factory="dict",
     )
 
     # 查询单条记录

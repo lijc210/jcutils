@@ -46,7 +46,9 @@ def table_to_markdown(
     :return: 格式化后的表格字符串
     """
     # 使用 tabulate 库将数据转换为指定格式的表格
-    markdown_table: str = tabulate.tabulate(data, headers=headers, tablefmt=tablefmt, showindex=showindex)
+    markdown_table: str = tabulate.tabulate(
+        data, headers=headers, tablefmt=tablefmt, showindex=showindex
+    )
     return markdown_table
 
 
@@ -94,7 +96,9 @@ if __name__ == "__main__":
         print(f"\n格式: {fmt}")
         print("-" * 40)
         try:
-            table_result: str = table_to_markdown(data_simple, headers="firstrow", tablefmt=fmt, showindex=True)
+            table_result: str = table_to_markdown(
+                data_simple, headers="firstrow", tablefmt=fmt, showindex=True
+            )
             print(table_result)
         except Exception as e:
             print(f"错误: {e}")
@@ -102,5 +106,7 @@ if __name__ == "__main__":
     # 测试带索引的表格
     print("\n\n带行索引的表格:")
     print("-" * 40)
-    indexed_table: str = table_to_markdown(data_simple, headers="firstrow", tablefmt="simple", showindex=True)
+    indexed_table: str = table_to_markdown(
+        data_simple, headers="firstrow", tablefmt="simple", showindex=True
+    )
     print(indexed_table)

@@ -10,7 +10,20 @@ Microsoft SQL Server 连接池客户端，内部使用 with 上下文管理器�
 import os
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any, Dict, Generator, List, Optional, Sequence, Tuple, Union
+from typing import (
+    Any,
+    Dict,
+    Generator,
+    Generic,
+    List,
+    Literal,
+    Optional,
+    Sequence,
+    Tuple,
+    TypeAlias,
+    TypeVar,
+    Union,
+)
 
 try:
     import pymssql
@@ -45,7 +58,19 @@ class FetchMeta:
         return [column[0] for column in self.description or ()]
 
 
-class MsSqlClient:
+CursorType: TypeAlias = Literal["dict", "tuple"]
+RowT = TypeVar("RowT", dict[str, Any], tuple[Any, ...])
+
+
+class _MsSqlClientBase(Generic[RowT]):
+    """SQL Server 连接池客户端基类。
+
+    行类型由子类的 ``_cursorclass`` 决定：``DictMsSqlClient`` 返回 dict，
+    ``TupleMsSqlClient`` 返回 tuple。
+    """
+
+    _cursorclass: CursorType = "dict"
+
     def __init__(
         self,
         host: str = "",
@@ -54,7 +79,6 @@ class MsSqlClient:
         db: str = "",
         port: int = 1433,
         charset: str = "utf8",
-        cursorclass: str = "dict",
         autocommit: bool = True,
         timeout: Optional[int] = None,
         mincached: int = 2,
@@ -72,7 +96,6 @@ class MsSqlClient:
         :param db: 数据库名
         :param port: 端口号，默认 1433
         :param charset: 字符集，默认 utf8
-        :param cursorclass: 游标类型，dict/普通
         :param autocommit: 是否自动提交，默认 True
         :param timeout: 查询超时时间（秒）
         :param mincached: 连接池初始空闲连接数
@@ -81,13 +104,16 @@ class MsSqlClient:
         :param blocking: 连接池满时是否阻塞等待
         :param ping: 检查连接的频率，0=不检查，1=每次使用前检查
         """
+        if self._cursorclass not in ("dict", "tuple"):
+            raise ValueError(f"不支持的游标类型: {self._cursorclass}，可选值为 dict / tuple")
+
         self.host = host
         self.user = user
         self.passwd = passwd
         self.db = db
         self.port = port
         self.charset = charset
-        self.cursorclass = cursorclass
+        self.cursorclass = self._cursorclass
         self.autocommit = autocommit
         self.timeout = timeout
 
@@ -96,7 +122,8 @@ class MsSqlClient:
         self.maxcached = maxcached
         self.maxconnections = maxconnections
         self.blocking = blocking
-        self.ping = ping
+        # 避免与 ping() 方法同名，属性改用 ping_interval
+        self.ping_interval = ping
 
         # 连接池对象（懒加载，首次使用时创建）
         self._pool: Optional[PooledDB] = None
@@ -122,7 +149,7 @@ class MsSqlClient:
                 maxcached=self.maxcached,
                 maxconnections=self.maxconnections,
                 blocking=self.blocking,
-                ping=self.ping,
+                ping=self.ping_interval,
                 **conn_params,
             )
         return self._pool
@@ -186,7 +213,7 @@ class MsSqlClient:
 
     def fetchone(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Optional[Union[Dict[str, Any], Tuple[Any, ...]]]:
+    ) -> RowT | None:
         """
         查询单条记录
         :param sql: SQL 语句
@@ -204,7 +231,7 @@ class MsSqlClient:
 
     def fetchone_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[Optional[Union[Dict[str, Any], Tuple[Any, ...]]], FetchMeta]:
+    ) -> tuple[RowT | None, FetchMeta]:
         """
         查询单条记录，同时返回元数据
         :param sql: SQL 语句
@@ -234,7 +261,7 @@ class MsSqlClient:
         sql: str,
         batch_size: int = 100,
         args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
-    ) -> Generator[Any, None, None]:
+    ) -> Generator[list[RowT], None, None]:
         """
         分批获取所有数据，每批返回一次
 
@@ -257,7 +284,7 @@ class MsSqlClient:
 
     def fetchall(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> List[Any]:
+    ) -> list[RowT]:
         """
         查询所有记录
         :param sql: SQL 语句
@@ -275,7 +302,7 @@ class MsSqlClient:
 
     def fetchall_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[Sequence[Any], FetchMeta]:
+    ) -> tuple[list[RowT], FetchMeta]:
         """
         查询所有记录，同时返回元数据
         :param sql: SQL 语句
@@ -305,7 +332,7 @@ class MsSqlClient:
         sql: str,
         batch_size: int = 1000,
         args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
-    ) -> Generator[Any, None, None]:
+    ) -> Generator[RowT, None, None]:
         """
         流式查询，需要返回大数量时使用
         逐批获取数据，避免内存溢出
@@ -402,6 +429,22 @@ class MsSqlClient:
                 raise e
             finally:
                 cursor.close()
+
+
+class DictMsSqlClient(_MsSqlClientBase[dict[str, Any]]):
+    """dict 行客户端。"""
+
+    _cursorclass: CursorType = "dict"
+
+
+class TupleMsSqlClient(_MsSqlClientBase[tuple[Any, ...]]):
+    """tuple 行客户端。"""
+
+    _cursorclass: CursorType = "tuple"
+
+
+class MsSqlClient(DictMsSqlClient):
+    """SQL Server 客户端，默认为 dict 行。"""
 
 
 if __name__ == "__main__":

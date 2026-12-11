@@ -35,7 +35,10 @@ class WeixinClient:
     def get_token(self):
         # 获取当前时间
         current_time = time.time()
-        if os.path.exists(self.token_path) and current_time - os.path.getmtime(self.token_path) < self.expired_time:
+        if (
+            os.path.exists(self.token_path)
+            and current_time - os.path.getmtime(self.token_path) < self.expired_time
+        ):
             with open(self.token_path, "r") as f:
                 token = f.read()
         else:

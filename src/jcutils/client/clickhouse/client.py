@@ -10,7 +10,21 @@ ClickHouse 连接客户端，内部使用 with 上下文管理器自动管理连
 import os
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any, Dict, Generator, List, Optional, Sequence, Tuple, Union
+from typing import (
+    Any,
+    Dict,
+    Generator,
+    Generic,
+    List,
+    Literal,
+    Optional,
+    Sequence,
+    Tuple,
+    TypeAlias,
+    TypeVar,
+    Union,
+    cast,
+)
 
 try:
     from clickhouse_driver import connect
@@ -39,7 +53,19 @@ class FetchMeta:
         return [column[0] for column in self.description or ()]
 
 
-class ClickhouseClient:
+CursorType: TypeAlias = Literal["dict", "tuple"]
+RowT = TypeVar("RowT", dict[str, Any], tuple[Any, ...])
+
+
+class _ClickhouseClientBase(Generic[RowT]):
+    """ClickHouse 连接客户端基类。
+
+    行类型由子类的 ``_cursorclass`` 决定：``DictClickhouseClient`` 返回 dict，
+    ``TupleClickhouseClient`` 返回 tuple。
+    """
+
+    _cursorclass: CursorType = "dict"
+
     def __init__(
         self,
         host: str = "",
@@ -48,7 +74,6 @@ class ClickhouseClient:
         db: str = "",
         port: int = 9000,
         charset: str = "utf8",
-        cursorclass: str = "dict",
         max_execution_time: int = 420,
     ) -> None:
         """
@@ -60,16 +85,18 @@ class ClickhouseClient:
         :param db: 数据库名
         :param port: 端口号，默认 9000
         :param charset: 字符集，默认 utf8
-        :param cursorclass: 游标类型，dict/普通
         :param max_execution_time: 最大执行时间（秒）
         """
+        if self._cursorclass not in ("dict", "tuple"):
+            raise ValueError(f"不支持的游标类型: {self._cursorclass}，可选值为 dict / tuple")
+
         self.host = host
         self.user = user
         self.passwd = passwd
         self.db = db
         self.charset = charset
         self.port = port
-        self.cursorclass = cursorclass
+        self.cursorclass = self._cursorclass
         self.max_execution_time = max_execution_time
 
     def get_connection(self) -> Any:
@@ -134,7 +161,7 @@ class ClickhouseClient:
 
     def fetchone(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Optional[Union[Dict[str, Any], Tuple[Any, ...]]]:
+    ) -> RowT | None:
         """
         查询单条记录
         :param sql: SQL 语句
@@ -152,7 +179,7 @@ class ClickhouseClient:
 
     def fetchone_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[Optional[Union[Dict[str, Any], Tuple[Any, ...]]], FetchMeta]:
+    ) -> tuple[RowT | None, FetchMeta]:
         """
         查询单条记录，同时返回元数据
         :param sql: SQL 语句
@@ -182,7 +209,7 @@ class ClickhouseClient:
         sql: str,
         batch_size: int = 100,
         args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
-    ) -> Generator[Any, None, None]:
+    ) -> Generator[list[RowT], None, None]:
         """
         分批获取所有数据，每批返回一次
 
@@ -205,7 +232,7 @@ class ClickhouseClient:
 
     def fetchall(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Sequence[Any]:
+    ) -> list[RowT]:
         """
         查询所有记录
         :param sql: SQL 语句
@@ -223,7 +250,7 @@ class ClickhouseClient:
 
     def fetchall_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[Sequence[Any], FetchMeta]:
+    ) -> tuple[list[RowT], FetchMeta]:
         """
         查询所有记录，同时返回元数据
         :param sql: SQL 语句
@@ -250,7 +277,7 @@ class ClickhouseClient:
 
     def fetch_iter(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Generator[Any, None, None]:
+    ) -> Generator[RowT, None, None]:
         """
         流式查询，使用原生 execute_iter 按 block 流式推送，不会将全量数据加载到内存。
         逐批获取数据，避免内存溢出
@@ -275,9 +302,9 @@ class ClickhouseClient:
 
             for row in query_iter:
                 if self.cursorclass == "dict":
-                    yield dict(zip(column_names, row))
+                    yield cast(RowT, dict(zip(column_names, row)))
                 else:
-                    yield row
+                    yield cast(RowT, row)
 
     def execute(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
@@ -316,6 +343,22 @@ class ClickhouseClient:
                 raise e
             finally:
                 cursor.close()
+
+
+class DictClickhouseClient(_ClickhouseClientBase[dict[str, Any]]):
+    """dict 行客户端。"""
+
+    _cursorclass: CursorType = "dict"
+
+
+class TupleClickhouseClient(_ClickhouseClientBase[tuple[Any, ...]]):
+    """tuple 行客户端。"""
+
+    _cursorclass: CursorType = "tuple"
+
+
+class ClickhouseClient(DictClickhouseClient):
+    """ClickHouse 客户端，默认为 dict 行。"""
 
 
 if __name__ == "__main__":

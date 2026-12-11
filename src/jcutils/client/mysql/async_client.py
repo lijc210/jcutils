@@ -10,7 +10,20 @@ MySQL 异步连接池客户端，内部使用 async with 上下文管理器自�
 import os
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any, AsyncGenerator, Dict, List, Optional, Sequence, Tuple, Union
+from typing import (
+    Any,
+    AsyncGenerator,
+    Dict,
+    Generic,
+    List,
+    Literal,
+    Optional,
+    Sequence,
+    Tuple,
+    TypeAlias,
+    TypeVar,
+    Union,
+)
 
 try:
     import aiomysql
@@ -39,7 +52,20 @@ class FetchMeta:
         return [column[0] for column in self.description or ()]
 
 
-class AsyncMySQLClient:
+CursorType: TypeAlias = Literal["dict", "tuple"]
+PoolType: TypeAlias = Literal["normal", "stream"]
+RowT = TypeVar("RowT", dict[str, Any], tuple[Any, ...])
+
+
+class _AsyncMySQLClientBase(Generic[RowT]):
+    """MySQL 异步连接池客户端基类。
+
+    行类型由子类的 ``_cursorclass`` 决定：``DictAsyncMySQLClient`` 返回 dict，
+    ``TupleAsyncMySQLClient`` 返回 tuple。
+    """
+
+    _cursorclass: CursorType = "dict"
+
     def __init__(
         self,
         host: str = "",
@@ -48,7 +74,6 @@ class AsyncMySQLClient:
         db: str = "",
         port: int = 3306,
         charset: str = "utf8mb4",
-        cursorclass: str = "dict",
         mincached: int = 2,
         maxcached: int = 5,
         maxconnections: int = 10,
@@ -64,20 +89,22 @@ class AsyncMySQLClient:
         :param db: 数据库名
         :param port: 端口号，默认 3306
         :param charset: 字符集，默认 utf8mb4
-        :param cursorclass: 游标类型，dict/ss_dict/ss_list/普通
         :param mincached: 普通连接池初始空闲连接数
         :param maxcached: 普通连接池最大空闲连接数
         :param maxconnections: 普通连接池最大连接数
         :param blocking: 连接池满时是否阻塞等待
         :param echo: 是否输出 SQL 日志
         """
+        if self._cursorclass not in ("dict", "tuple"):
+            raise ValueError(f"不支持的游标类型: {self._cursorclass}，可选值为 dict / tuple")
+
         self.host = host
         self.user = user
         self.passwd = passwd
         self.db = db
         self.charset = charset
         self.port = port
-        self.cursorclass = cursorclass
+        self.cursorclass = self._cursorclass
         self.echo = echo
 
         # 普通连接池配置参数
@@ -95,30 +122,12 @@ class AsyncMySQLClient:
         # 流式连接池对象（懒加载，首次使用时创建）
         self._stream_pool: Optional[Pool] = None
 
-        # 游标类型映射
-        self.cursor_map = {
-            "dict": aiomysql.DictCursor,
-            "ss_dict": aiomysql.SSDictCursor,
-            "ss_list": aiomysql.SSCursor,
-            "default": aiomysql.Cursor,
-        }
+    def _get_cursor_class(self, pool_type: PoolType = "normal") -> Any:
+        """根据连接池类型获取游标类，行形状由 ``_cursorclass`` 决定。"""
+        if pool_type == "stream":
+            return aiomysql.SSDictCursor if self.cursorclass == "dict" else aiomysql.SSCursor
 
-    def _get_cursor_class(self, cursorclass_type: str = "normal"):
-        """
-        根据配置获取游标类型
-
-        :param cursorclass_type: 游标类型 normal/stream
-        :return: 游标类
-        """
-        if cursorclass_type == "stream":
-            # 流式查询使用服务端游标
-            if self.cursorclass == "dict":
-                return aiomysql.SSDictCursor
-            else:
-                return aiomysql.SSCursor
-        else:
-            # 普通查询
-            return self.cursor_map.get(self.cursorclass, aiomysql.Cursor)
+        return aiomysql.DictCursor if self.cursorclass == "dict" else aiomysql.Cursor
 
     async def _get_or_create_normal_pool(self) -> Any:
         """获取或创建普通连接池（懒加载）"""
@@ -206,7 +215,7 @@ class AsyncMySQLClient:
 
     async def fetchone(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Optional[Union[Dict[str, Any], Tuple[Any, ...]]]:
+    ) -> RowT | None:
         """
         查询单条记录
         :param sql: SQL 语句
@@ -225,7 +234,7 @@ class AsyncMySQLClient:
 
     async def fetchone_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[Optional[Union[Dict[str, Any], Tuple[Any, ...]]], FetchMeta]:
+    ) -> tuple[RowT | None, FetchMeta]:
         """
         查询单条记录，同时返回元数据
         :param sql: SQL 语句
@@ -256,7 +265,7 @@ class AsyncMySQLClient:
         sql: str,
         batch_size: int = 100,
         args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
-    ) -> AsyncGenerator[List[Any], None]:
+    ) -> AsyncGenerator[list[RowT], None]:
         """
         分批获取所有数据，每批返回一次
 
@@ -280,7 +289,7 @@ class AsyncMySQLClient:
 
     async def fetchall(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> List[Any]:
+    ) -> list[RowT]:
         """
         查询所有记录
         :param sql: SQL 语句
@@ -299,7 +308,7 @@ class AsyncMySQLClient:
 
     async def fetchall_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[List[Any], FetchMeta]:
+    ) -> tuple[list[RowT], FetchMeta]:
         """
         查询所有记录，同时返回元数据
         :param sql: SQL 语句
@@ -330,7 +339,7 @@ class AsyncMySQLClient:
         sql: str,
         batch_size: int = 1000,
         args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
-    ) -> AsyncGenerator[Any, None]:
+    ) -> AsyncGenerator[RowT, None]:
         """
         流式查询，需要返回大数量时使用
         使用服务端游标(SSCursor)逐批获取数据，避免内存溢出
@@ -430,13 +439,29 @@ class AsyncMySQLClient:
             self._stream_pool.close()
             await self._stream_pool.wait_closed()
 
-    async def __aenter__(self):
+    async def __aenter__(self) -> "_AsyncMySQLClientBase[RowT]":
         """支持异步上下文管理器"""
         return self
 
     async def __aexit__(self, exc_type, exc_val, exc_tb):
         """退出时关闭连接池"""
         await self.close()
+
+
+class DictAsyncMySQLClient(_AsyncMySQLClientBase[dict[str, Any]]):
+    """dict 行客户端。"""
+
+    _cursorclass: CursorType = "dict"
+
+
+class TupleAsyncMySQLClient(_AsyncMySQLClientBase[tuple[Any, ...]]):
+    """tuple 行客户端。"""
+
+    _cursorclass: CursorType = "tuple"
+
+
+class AsyncMySQLClient(DictAsyncMySQLClient):
+    """MySQL 异步客户端，默认为 dict 行。"""
 
 
 # 运行示例

@@ -16,7 +16,9 @@ print(f"服务器地址: {ETCD_HOST}")
 print("=" * 60)
 
 
-etcd_client = AsyncEtcdClient(host="etcd-grpc.cizai.dpdns.org", port=2379, username=ETCD_USER, password=ETCD_PASSWORD)
+etcd_client = AsyncEtcdClient(
+    host="etcd-grpc.cizai.dpdns.org", port=2379, username=ETCD_USER, password=ETCD_PASSWORD
+)
 
 
 async def main():

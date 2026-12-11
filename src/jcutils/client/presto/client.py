@@ -9,7 +9,21 @@ Presto (Trino) 连接客户端，内部使用 with 上下文管理器自动管�
 
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any, Dict, Generator, List, Optional, Sequence, Tuple, Union
+from typing import (
+    Any,
+    Dict,
+    Generator,
+    Generic,
+    List,
+    Literal,
+    Optional,
+    Sequence,
+    Tuple,
+    TypeAlias,
+    TypeVar,
+    Union,
+    cast,
+)
 
 try:
     from pyhive import presto
@@ -37,7 +51,19 @@ class FetchMeta:
         return [column[0] for column in self.description or ()]
 
 
-class PrestoClient:
+CursorType: TypeAlias = Literal["dict", "tuple"]
+RowT = TypeVar("RowT", dict[str, Any], tuple[Any, ...])
+
+
+class _PrestoClientBase(Generic[RowT]):
+    """Presto 连接客户端基类。
+
+    行类型由子类的 ``_cursorclass`` 决定：``DictPrestoClient`` 返回 dict，
+    ``TuplePrestoClient`` 返回 tuple。
+    """
+
+    _cursorclass: CursorType = "tuple"
+
     def __init__(
         self,
         host: str = "localhost",
@@ -49,7 +75,6 @@ class PrestoClient:
         protocol: str = "http",
         source: Optional[str] = None,
         session_properties: Optional[Dict[str, Any]] = None,
-        cursorclass: str = "tuple",
     ) -> None:
         """
         Presto 连接客户端
@@ -63,17 +88,20 @@ class PrestoClient:
         :param protocol: 协议，默认 http
         :param source: 数据源名称
         :param session_properties: 会话属性
-        :param cursorclass: 游标类型，tuple/dict
         """
+        if self._cursorclass not in ("dict", "tuple"):
+            raise ValueError(f"不支持的游标类型: {self._cursorclass}，可选值为 dict / tuple")
+
         self.host = host
         self.port = port
         self.username = username
         self.catalog = catalog
         self.schema = schema
-        self.cursorclass = cursorclass
-
-        # 其他可选连接参数
         self.password = password
+        self.protocol = protocol
+        self.source = source
+        self.session_properties = session_properties
+        self.cursorclass = self._cursorclass
         self.protocol = protocol
         self.source = source
         self.session_properties = session_properties
@@ -163,7 +191,7 @@ class PrestoClient:
 
     def fetchone(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Optional[Union[Dict[str, Any], Tuple[Any, ...]]]:
+    ) -> RowT | None:
         """
         查询单条记录
         :param sql: SQL 语句
@@ -180,14 +208,14 @@ class PrestoClient:
                 if self.cursorclass == "dict" and result is not None:
                     if cursor.description:
                         desc = [field[0] for field in cursor.description]
-                        return dict(zip(desc, result, strict=True))
-                return result
+                        return cast(RowT, dict(zip(desc, result, strict=True)))
+                return cast(RowT, result)
             finally:
                 cursor.close()
 
     def fetchone_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[Optional[Union[Dict[str, Any], Tuple[Any, ...]]], FetchMeta]:
+    ) -> tuple[RowT | None, FetchMeta]:
         """
         查询单条记录，同时返回元数据
         :param sql: SQL 语句
@@ -213,7 +241,7 @@ class PrestoClient:
                     ),
                     rowcount=cursor.rowcount,
                 )
-                return result, meta
+                return cast(RowT, result), meta
             finally:
                 cursor.close()
 
@@ -222,7 +250,7 @@ class PrestoClient:
         sql: str,
         batch_size: int = 100,
         args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
-    ) -> Generator[Any, None, None]:
+    ) -> Generator[list[RowT], None, None]:
         """
         分批获取所有数据，每批返回一次
 
@@ -242,15 +270,15 @@ class PrestoClient:
 
                     # 如果需要返回字典格式
                     if self.cursorclass == "dict":
-                        yield self._convert_to_dict(cursor, batch)
+                        yield cast(list[RowT], self._convert_to_dict(cursor, batch))
                     else:
-                        yield batch
+                        yield cast(list[RowT], batch)
             finally:
                 cursor.close()
 
     def fetchall(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Sequence[Any]:
+    ) -> list[RowT]:
         """
         查询所有记录
         :param sql: SQL 语句
@@ -265,14 +293,14 @@ class PrestoClient:
 
                 # 如果需要返回字典格式
                 if self.cursorclass == "dict":
-                    return self._convert_to_dict(cursor, results)
-                return results
+                    return cast(list[RowT], self._convert_to_dict(cursor, results))
+                return cast(list[RowT], results)
             finally:
                 cursor.close()
 
     def fetchall_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[Sequence[Any], FetchMeta]:
+    ) -> tuple[list[RowT], FetchMeta]:
         """
         查询所有记录，同时返回元数据
         :param sql: SQL 语句
@@ -295,8 +323,8 @@ class PrestoClient:
 
                 # 如果需要返回字典格式
                 if self.cursorclass == "dict":
-                    return self._convert_to_dict(cursor, results), meta
-                return results, meta
+                    return cast(list[RowT], self._convert_to_dict(cursor, results)), meta
+                return cast(list[RowT], results), meta
             finally:
                 cursor.close()
 
@@ -305,7 +333,7 @@ class PrestoClient:
         sql: str,
         batch_size: int = 1000,
         args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
-    ) -> Generator[Any, None, None]:
+    ) -> Generator[RowT, None, None]:
         """
         流式查询，需要返回大数量时使用
         逐批获取数据，避免内存溢出
@@ -328,7 +356,7 @@ class PrestoClient:
                         results = self._convert_to_dict(cursor, results)
 
                     for row in results:
-                        yield row
+                        yield cast(RowT, row)
             finally:
                 cursor.close()
 
@@ -373,6 +401,22 @@ class PrestoClient:
                 cursor.close()
 
 
+class DictPrestoClient(_PrestoClientBase[dict[str, Any]]):
+    """dict 行客户端。"""
+
+    _cursorclass: CursorType = "dict"
+
+
+class TuplePrestoClient(_PrestoClientBase[tuple[Any, ...]]):
+    """tuple 行客户端。"""
+
+    _cursorclass: CursorType = "tuple"
+
+
+class PrestoClient(TuplePrestoClient):
+    """Presto 客户端，默认为 tuple 行。"""
+
+
 if __name__ == "__main__":
     # 创建 Presto 客户端（默认使用 tuple 游标）
     presto_client = PrestoClient(
@@ -388,14 +432,13 @@ if __name__ == "__main__":
     result = presto_client.fetchone(sql)
     print("fetchone:", result)
 
-    # 使用 dict 游标类型
-    presto_client_dict = PrestoClient(
+    # 使用 dict 行类型
+    presto_client_dict = DictPrestoClient(
         host="10.10.23.11",
         port=8444,
         username="lijicong",
         catalog="hive",
         schema="dw",
-        cursorclass="dict",
     )
 
     # 查询单条记录（dict 格式）

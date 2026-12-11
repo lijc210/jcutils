@@ -29,7 +29,9 @@ class Dingtalk:
         获取token
         :return:
         """
-        url = self.base_url + "/gettoken?corpid={}&corpsecret={}".format(self.corpid, self.corpsecret)
+        url = self.base_url + "/gettoken?corpid={}&corpsecret={}".format(
+            self.corpid, self.corpsecret
+        )
         resp = requests.get(url, timeout=20)
         logger.debug("%s", resp.text)
         access_token = resp.json()["access_token"]

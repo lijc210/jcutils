@@ -123,11 +123,6 @@ features = ConfigLoader.get_json_value("FEATURES", {})
 pip install jcutils
 或
 uv add jcutils
-
-# 安装所有
-pip install "jcutils[all]"
-或
-uv add "jcutils[all]"
 ```
 
 ## 快速开始

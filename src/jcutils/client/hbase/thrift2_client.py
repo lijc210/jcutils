@@ -74,7 +74,9 @@ class HbaseThrift2Client:
             # columns = ['{0}:{1}'.format(cols, column) for column in columns]
             rows = table.rows(keys)
             result = [
-                (rowkey.encode(), {k.encode(): v.encode() for k, v in data.items()}) for rowkey, data in rows if rowkey
+                (rowkey.encode(), {k.encode(): v.encode() for k, v in data.items()})
+                for rowkey, data in rows
+                if rowkey
             ]  # 和hbase_client.py保持一致
 
             return result

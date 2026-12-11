@@ -55,7 +55,9 @@ def give_day_ops(
     if years or months:  # 年，月的的天数不固定，使用dateutil库
         return (
             datetime.strptime(dt, infmt)
-            + relativedelta(years=years, months=months, days=days, hours=hours, minutes=minutes, seconds=seconds)
+            + relativedelta(
+                years=years, months=months, days=days, hours=hours, minutes=minutes, seconds=seconds
+            )
         ).strftime(outfmt)
     else:
         return (
@@ -64,7 +66,9 @@ def give_day_ops(
         ).strftime(outfmt)
 
 
-def day_fmt(dt: Optional[str] = None, infmt: str = "%Y-%m-%d %H:%M:%S", outfmt: str = "%Y-%m-%d %H:%M:%S") -> str:
+def day_fmt(
+    dt: Optional[str] = None, infmt: str = "%Y-%m-%d %H:%M:%S", outfmt: str = "%Y-%m-%d %H:%M:%S"
+) -> str:
     """
     指定日期格式化
     :param dt: 默认当前时间，2018-03-02 11:13:37
@@ -191,7 +195,10 @@ def get_next_month(
 
 
 def get_day_range(
-    dt1: Optional[str] = None, dt2: Optional[str] = None, infmt: str = "%Y-%m-%d %H:%M:%S", outfmt: str = "%Y-%m-%d"
+    dt1: Optional[str] = None,
+    dt2: Optional[str] = None,
+    infmt: str = "%Y-%m-%d %H:%M:%S",
+    outfmt: str = "%Y-%m-%d",
 ) -> List[str]:
     """
     获取获取两个日期之间的所有日期
@@ -212,7 +219,10 @@ def get_day_range(
 
 
 def get_month_range(
-    dt1: Optional[str] = None, dt2: Optional[str] = None, infmt: str = "%Y-%m-%d %H:%M:%S", outfmt: str = "%Y-%m"
+    dt1: Optional[str] = None,
+    dt2: Optional[str] = None,
+    infmt: str = "%Y-%m-%d %H:%M:%S",
+    outfmt: str = "%Y-%m",
 ) -> List[str]:
     """
     获取获取两个日期之间的所有年月
@@ -237,7 +247,10 @@ def get_month_range(
 
 
 def get_year_range(
-    dt1: Optional[str] = None, dt2: Optional[str] = None, infmt: str = "%Y-%m-%d %H:%M:%S", outfmt: str = "%Y"
+    dt1: Optional[str] = None,
+    dt2: Optional[str] = None,
+    infmt: str = "%Y-%m-%d %H:%M:%S",
+    outfmt: str = "%Y",
 ) -> List[int]:
     """
     获取获取两个日期之间的所有年月
@@ -281,7 +294,9 @@ def get_this_monday(outfmt: str = "%Y-%m-%d") -> str:
     return datetime.strftime(datetime.now() - timedelta(datetime.now().weekday()), outfmt)
 
 
-def give_day_monday(dt: Optional[str] = None, infmt: str = "%Y-%m-%d", outfmt: str = "%Y-%m-%d") -> str:
+def give_day_monday(
+    dt: Optional[str] = None, infmt: str = "%Y-%m-%d", outfmt: str = "%Y-%m-%d"
+) -> str:
     """
     获取指定日期周一日期
     :return: 返回周一的日期
@@ -291,7 +306,10 @@ def give_day_monday(dt: Optional[str] = None, infmt: str = "%Y-%m-%d", outfmt: s
 
 
 def get_comp_seconds(
-    dt1: Optional[str] = None, dt2: Optional[str] = None, infmt: str = "%Y-%m-%d %H:%M:%S", outfmt: str = "%Y-%m"
+    dt1: Optional[str] = None,
+    dt2: Optional[str] = None,
+    infmt: str = "%Y-%m-%d %H:%M:%S",
+    outfmt: str = "%Y-%m",
 ) -> float:
     """
     获取两个日期之间的时间差，单位秒

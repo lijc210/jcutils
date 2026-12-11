@@ -112,7 +112,9 @@ def main() -> None:
     主函数，提供命令行接口
     """
     parser = argparse.ArgumentParser(description="Nginx 日志慢请求分析工具")
-    parser.add_argument("log_file", nargs="?", help="Nginx 日志文件路径，如果不指定则从标准输入读取")
+    parser.add_argument(
+        "log_file", nargs="?", help="Nginx 日志文件路径，如果不指定则从标准输入读取"
+    )
     parser.add_argument(
         "-t",
         "--threshold",

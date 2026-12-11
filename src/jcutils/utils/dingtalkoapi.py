@@ -31,7 +31,9 @@ def get(url: str) -> requests.Response:
 
 
 @retry(tries=3, delay=2)  # 报错重试
-def post(url: str, data: Optional[Dict[str, Any]] = None, json: Optional[Dict[str, Any]] = None) -> requests.Response:
+def post(
+    url: str, data: Optional[Dict[str, Any]] = None, json: Optional[Dict[str, Any]] = None
+) -> requests.Response:
     """
     发送 POST 请求，带重试机制
 
@@ -88,7 +90,9 @@ class Dingtalk:
         """
         try:
             resp = get(
-                "https://oapi.dingtalk.com/gettoken?corpid={}&corpsecret={}".format(self.corpid, self.corpsecret)
+                "https://oapi.dingtalk.com/gettoken?corpid={}&corpsecret={}".format(
+                    self.corpid, self.corpsecret
+                )
             )
             access_token: str = resp.json()["access_token"]
             return access_token
@@ -104,7 +108,9 @@ class Dingtalk:
         """
         try:
             resp_dict: Dict[str, Any] = get(
-                "https://oapi.dingtalk.com/user/get?access_token={}&userid={}".format(self.access_token, userid)
+                "https://oapi.dingtalk.com/user/get?access_token={}&userid={}".format(
+                    self.access_token, userid
+                )
             ).json()
             return resp_dict
         except Exception:
@@ -118,7 +124,9 @@ class Dingtalk:
         """
         try:
             resp_dict: Dict[str, Any] = get(
-                "https://oapi.dingtalk.com/department/list?access_token={}".format(self.access_token)
+                "https://oapi.dingtalk.com/department/list?access_token={}".format(
+                    self.access_token
+                )
             ).json()
             # print (resp_dict)
             return resp_dict
@@ -143,7 +151,9 @@ class Dingtalk:
         except Exception:
             return None
 
-    def get_listbypage(self, department_id: Union[int, str], offset: int = 0, size: int = 100) -> List[Dict[str, Any]]:
+    def get_listbypage(
+        self, department_id: Union[int, str], offset: int = 0, size: int = 100
+    ) -> List[Dict[str, Any]]:
         """
         获取部门成员详情（分页）
 
@@ -191,7 +201,9 @@ class Dingtalk:
                 "isI18n": "false",
             }
             resp_dict: Dict[str, Any] = post(
-                "https://oapi.dingtalk.com/attendance/listRecord?access_token={}".format(self.access_token),
+                "https://oapi.dingtalk.com/attendance/listRecord?access_token={}".format(
+                    self.access_token
+                ),
                 json=post_data,
             ).json()
             # print (json.dumps(resp_dict))
@@ -229,7 +241,9 @@ class Dingtalk:
                 "limit": limit,
             }
             resp_dict: Dict[str, Any] = post(
-                "https://oapi.dingtalk.com/attendance/list?access_token={}".format(self.access_token),
+                "https://oapi.dingtalk.com/attendance/list?access_token={}".format(
+                    self.access_token
+                ),
                 json=post_data,
             ).json()
             hasMore = resp_dict.get("hasMore", False)
@@ -251,7 +265,9 @@ class Dingtalk:
         try:
             post_data: Dict[str, str] = {"process_instance_id": process_instance_id}
             resp_dict: Dict[str, Any] = post(
-                "https://oapi.dingtalk.com/topapi/processinstance/get?access_token={}".format(self.access_token),
+                "https://oapi.dingtalk.com/topapi/processinstance/get?access_token={}".format(
+                    self.access_token
+                ),
                 json=post_data,
             ).json()
             errcode: Optional[int] = resp_dict.get("errcode")
@@ -276,7 +292,9 @@ class Dingtalk:
         try:
             post_data: Dict[str, int] = {"offset": offset, "size": size}
             resp_dict: Dict[str, Any] = post(
-                "https://oapi.dingtalk.com/topapi/process/listbyuserid?access_token={}".format(self.access_token),
+                "https://oapi.dingtalk.com/topapi/process/listbyuserid?access_token={}".format(
+                    self.access_token
+                ),
                 json=post_data,
             ).json()
             process_list: List[Dict[str, Any]] = resp_dict["result"]["process_list"]
@@ -316,7 +334,9 @@ class Dingtalk:
                 "userid_list": userid_list,
             }
             resp_dict: Dict[str, Any] = post(
-                "https://oapi.dingtalk.com/topapi/processinstance/listids?access_token={}".format(self.access_token),
+                "https://oapi.dingtalk.com/topapi/processinstance/listids?access_token={}".format(
+                    self.access_token
+                ),
                 json=post_data,
             ).json()
             errcode: Optional[int] = resp_dict.get("errcode")

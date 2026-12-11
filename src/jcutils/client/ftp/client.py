@@ -10,7 +10,9 @@ from typing import List
 
 
 class FtpClient:
-    def __init__(self, host: str = "", port: int = 21, username: str = "", password: str = "") -> None:
+    def __init__(
+        self, host: str = "", port: int = 21, username: str = "", password: str = ""
+    ) -> None:
         self.host = host
         self.port = port
         self.username = username

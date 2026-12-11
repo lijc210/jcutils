@@ -118,7 +118,9 @@ class HbaseClient:
                     row_stop=row_stop,
                 )
             else:
-                result = table.scan(limit=limit, columns=columns, row_start=row_start, row_stop=row_stop)
+                result = table.scan(
+                    limit=limit, columns=columns, row_start=row_start, row_stop=row_stop
+                )
             return result
 
     def delete(self, table_name=None, key=None):

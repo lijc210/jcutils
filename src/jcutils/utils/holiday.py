@@ -26,7 +26,10 @@ def day_ops(days: int = 0, outfmt: str = "%Y-%m-%d %H:%M:%S") -> str:
 
 
 def get_day_range(
-    dt1: Optional[str] = None, dt2: Optional[str] = None, infmt: str = "%Y-%m-%d %H:%M:%S", outfmt: str = "%Y-%m-%d"
+    dt1: Optional[str] = None,
+    dt2: Optional[str] = None,
+    infmt: str = "%Y-%m-%d %H:%M:%S",
+    outfmt: str = "%Y-%m-%d",
 ) -> List[str]:
     """
     获取获取两个日期之间的所有日期
@@ -67,21 +70,29 @@ def get_holiday(year: str) -> List[List[Any]]:
         logger.error("获取节假日数据失败", exc_info=True)
     else:
         code: int = res_dict["code"]
-        date_range = get_day_range(year + "-01-01", year + "-12-31", infmt="%Y-%m-%d", outfmt="%Y-%m-%d")
+        date_range = get_day_range(
+            year + "-01-01", year + "-12-31", infmt="%Y-%m-%d", outfmt="%Y-%m-%d"
+        )
         if code == 0:
             res_holiday: dict = res_dict["holiday"]
             holiday_dict: dict = {year + "-" + k: v for k, v in res_holiday.items()}
             for day2 in date_range:
                 day1 = day2.replace("-", "")
-                week: int = datetime.strptime(day2, "%Y-%m-%d").weekday()  # 表示星期几，0-6表示星期一到星期天
+                week: int = datetime.strptime(
+                    day2, "%Y-%m-%d"
+                ).weekday()  # 表示星期几，0-6表示星期一到星期天
                 holiday_one_dict: Optional[dict] = holiday_dict.get(day2)
                 if holiday_one_dict:
-                    holiday: Optional[bool] = holiday_one_dict["holiday"]  # true表示是节假日，false表示是调休
+                    holiday: Optional[bool] = holiday_one_dict[
+                        "holiday"
+                    ]  # true表示是节假日，false表示是调休
                     # 节假日的中文名。如果是调休，则是调休的中文名，例如'国庆前调休'
                     name: Optional[str] = holiday_one_dict["name"]
                     # 只在调休下有该字段。true表示放完假后调休，false表示先调休再放假
                     after: Optional[bool] = holiday_one_dict.get("after")
-                    target: Optional[str] = holiday_one_dict.get("target")  # 只在调休下有该字段。表示调休的节假日
+                    target: Optional[str] = holiday_one_dict.get(
+                        "target"
+                    )  # 只在调休下有该字段。表示调休的节假日
                 else:
                     holiday, name, after, target = None, None, None, None
                 alist: List[Any] = [day1, day2, holiday, name, after, target, week, year]
@@ -89,7 +100,9 @@ def get_holiday(year: str) -> List[List[Any]]:
         if not data_list:
             for day2 in date_range:
                 day1 = day2.replace("-", "")
-                week = datetime.strptime(day2, "%Y-%m-%d").weekday()  # 表示星期几，0-6表示星期一到星期天
+                week = datetime.strptime(
+                    day2, "%Y-%m-%d"
+                ).weekday()  # 表示星期几，0-6表示星期一到星期天
                 alist: List[Any] = [day1, day2, None, None, None, None, week, year]
     return data_list
 

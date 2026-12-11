@@ -39,7 +39,9 @@ def table_format(title: str, data_list: List[List[Union[str, int, float]]], way:
     text: str = "## " + title + "\n\n"  # 添加标题
 
     # 计算每一列的最大宽度
-    col_widths: List[int] = [max(wcwidth.wcswidth(str(cell)) for cell in col) for col in zip(*data_list)]
+    col_widths: List[int] = [
+        max(wcwidth.wcswidth(str(cell)) for cell in col) for col in zip(*data_list)
+    ]
 
     # 格式化每一行数据
     for row in data_list:

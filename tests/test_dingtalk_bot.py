@@ -44,7 +44,9 @@ class TestDingTalkBot(unittest.TestCase):
         """测试不带密钥的Webhook URL生成"""
         bot = DingTalkBot(access_token=self.access_token)
         url = bot._get_webhook_url()
-        self.assertEqual(url, f"https://oapi.dingtalk.com/robot/send?access_token={self.access_token}")
+        self.assertEqual(
+            url, f"https://oapi.dingtalk.com/robot/send?access_token={self.access_token}"
+        )
 
     def test_encode_image(self):
         """测试图片编码"""
@@ -56,7 +58,9 @@ class TestDingTalkBot(unittest.TestCase):
                 # PNG文件头
                 f.write(b"\x89PNG\r\n\x1a\n")
                 # IHDR块
-                f.write(b"\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde")
+                f.write(
+                    b"\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde"
+                )
                 # IDAT块
                 f.write(b"\x00\x00\x00\x0cIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N")
                 # IEND块
@@ -116,7 +120,9 @@ class TestDingTalkBot(unittest.TestCase):
         mock_post.return_value = mock_response
 
         result = self.bot.send_action_card(
-            title="测试标题", text="测试内容", btns=[{"title": "按钮1", "actionURL": "https://example.com"}]
+            title="测试标题",
+            text="测试内容",
+            btns=[{"title": "按钮1", "actionURL": "https://example.com"}],
         )
 
         self.assertEqual(result["errcode"], 0)
@@ -131,7 +137,13 @@ class TestDingTalkBot(unittest.TestCase):
 
         result = self.bot.send_feed_card(
             title="测试标题",
-            links=[{"title": "链接1", "messageURL": "https://example.com", "picURL": "https://example.com/image.jpg"}],
+            links=[
+                {
+                    "title": "链接1",
+                    "messageURL": "https://example.com",
+                    "picURL": "https://example.com/image.jpg",
+                }
+            ],
         )
 
         self.assertEqual(result["errcode"], 0)

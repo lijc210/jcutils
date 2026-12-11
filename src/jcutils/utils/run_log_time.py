@@ -61,7 +61,10 @@ def run_time_log(
                 if logger:
                     logger.warning(
                         "{}\t{}\n{}\t{}".format(
-                            getattr(function, "__name__", type(function).__name__), cost_time, args, kwargs
+                            getattr(function, "__name__", type(function).__name__),
+                            cost_time,
+                            args,
+                            kwargs,
                         )
                     )
             return result
@@ -137,7 +140,9 @@ class Timer:
             e: float = times[-1]
             cost: float = e - s
             if cost > t:
-                _data: Dict[str, float] = {k: v[1] - v[0] for k, v in self.data.items() if len(v) >= 2}
+                _data: Dict[str, float] = {
+                    k: v[1] - v[0] for k, v in self.data.items() if len(v) >= 2
+                }
                 if self.logger:
                     self.logger.info(
                         "total:{}##{}##{}##{}".format(
@@ -151,27 +156,21 @@ class Timer:
 
 if __name__ == "__main__":
     #####run_time_log#####
-    # 注意：这里需要根据实际项目调整导入路径
-    try:
-        from jcutils.utils.logging_ import FileHandler_  # ty: ignore[import-not-found]
-    except ImportError:
-        # 如果导入失败，创建一个简单的logger用于测试
-        import logging
 
-        def FileHandler_(
-            getLogger: str,
-            setLevel: str,
-            filename: str,
-            mode: str = "w",
-            StreamHandler: bool = False,
-            formatter: Optional[Any] = None,
-        ) -> logging.Logger:
-            logger = logging.getLogger(getLogger)
-            logger.setLevel(logging.INFO)
-            handler = logging.FileHandler(filename, mode=mode, encoding="utf-8")
-            handler.setFormatter(logging.Formatter("%(asctime)s [%(filename)s,%(lineno)d] %(message)s"))
-            logger.addHandler(handler)
-            return logger
+    def FileHandler_(
+        getLogger: str,
+        setLevel: str,
+        filename: str,
+        mode: str = "w",
+        StreamHandler: bool = False,
+        formatter: Optional[Any] = None,
+    ) -> logging.Logger:
+        logger = logging.getLogger(getLogger)
+        logger.setLevel(logging.INFO)
+        handler = logging.FileHandler(filename, mode=mode, encoding="utf-8")
+        handler.setFormatter(logging.Formatter("%(asctime)s [%(filename)s,%(lineno)d] %(message)s"))
+        logger.addHandler(handler)
+        return logger
 
     FUNC_LOG_PATH: str = "func.log"  # 函数日志
     logger: logging.Logger = FileHandler_(

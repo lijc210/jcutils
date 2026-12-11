@@ -22,7 +22,10 @@ class MyThread(Thread):
     """
 
     def __init__(
-        self, func: Callable[..., T], args: Tuple[Any, ...] = (), kwargs: Optional[Dict[str, Any]] = None
+        self,
+        func: Callable[..., T],
+        args: Tuple[Any, ...] = (),
+        kwargs: Optional[Dict[str, Any]] = None,
     ) -> None:
         """
         初始化线程对象
@@ -58,7 +61,9 @@ class MyThread(Thread):
             return None
 
 
-def run_threads(funcs_args: Sequence[Tuple[Callable[..., T], Tuple[Any, ...], Optional[Dict[str, Any]]]]) -> List[Any]:
+def run_threads(
+    funcs_args: Sequence[Tuple[Callable[..., T], Tuple[Any, ...], Optional[Dict[str, Any]]]],
+) -> List[Any]:
     """
     并行执行多个函数
 

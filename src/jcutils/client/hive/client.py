@@ -101,9 +101,7 @@ class HiveClient:
             description = cursor.description
             meta = FetchMeta(
                 description=(
-                    tuple(tuple(item) for item in description)
-                    if description is not None
-                    else None
+                    tuple(tuple(item) for item in description) if description is not None else None
                 ),
                 rowcount=getattr(cursor, "rowcount", -1),
             )
@@ -125,9 +123,7 @@ class HiveClient:
             description = cursor.description
             meta = FetchMeta(
                 description=(
-                    tuple(tuple(item) for item in description)
-                    if description is not None
-                    else None
+                    tuple(tuple(item) for item in description) if description is not None else None
                 ),
                 rowcount=getattr(cursor, "rowcount", -1),
             )

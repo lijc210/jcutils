@@ -97,7 +97,9 @@ def configure_logging(
     if output in {"file", "both"} and not has_file:
         if not log_filename:
             log_filename = os.path.join(tempfile.gettempdir(), f"{name or 'app'}.log")
-        file_handler = RotatingFileHandler(log_filename, maxBytes=max_bytes, backupCount=backup_count, encoding="utf-8")
+        file_handler = RotatingFileHandler(
+            log_filename, maxBytes=max_bytes, backupCount=backup_count, encoding="utf-8"
+        )
         file_handler.setFormatter(formatter)
         logger.addHandler(file_handler)
 
@@ -113,10 +115,14 @@ if __name__ == "__main__":
     logger: logging.Logger = configure_logging(name="app")
 
     # 同时输出到屏幕和文件
-    logger_both: logging.Logger = configure_logging(log_filename=log_filename, name="app_both", output="both")
+    logger_both: logging.Logger = configure_logging(
+        log_filename=log_filename, name="app_both", output="both"
+    )
 
     # 只输出到文件
-    logger_file: logging.Logger = configure_logging(log_filename=log_filename, name="app_file", output="file")
+    logger_file: logging.Logger = configure_logging(
+        log_filename=log_filename, name="app_file", output="file"
+    )
 
     logger.debug("debug")
     logger.info("info")
@@ -125,5 +131,7 @@ if __name__ == "__main__":
 
     # 要输出到其他文件，需要换一个 name
     other_log: str = os.path.join(tempdir, "other.log")
-    other_logger: logging.Logger = configure_logging(log_filename=other_log, name="other_log", output="file")
+    other_logger: logging.Logger = configure_logging(
+        log_filename=other_log, name="other_log", output="file"
+    )
     other_logger.info("info other")

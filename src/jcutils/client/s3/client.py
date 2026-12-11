@@ -235,7 +235,9 @@ class S3Bucket:
                 new_key = new_prefix + key[len(old_prefix) :]
                 logger.debug("copying %s -> %s", key, new_key)
                 # managed copy，大文件会自动走 multipart copy
-                self.s3.copy({"Bucket": bucket_name, "Key": key}, bucket_name, new_key, Config=config)
+                self.s3.copy(
+                    {"Bucket": bucket_name, "Key": key}, bucket_name, new_key, Config=config
+                )
         except Exception:
             logger.error("error occurred.", exc_info=True)
             return False

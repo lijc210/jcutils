@@ -1,6 +1,6 @@
 # nacos_client.py
 import io
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 from dotenv import dotenv_values
 
@@ -74,7 +74,7 @@ class AsyncNacosClient:
 
     async def add_listener(
         self,
-        callback: Callable[[str, str, str, str], None],
+        callback: Callable[[str, str, str, str], Any],
         data_id: Optional[str] = None,
         group: Optional[str] = None,
     ):

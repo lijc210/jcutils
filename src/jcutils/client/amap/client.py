@@ -25,7 +25,9 @@ MAX_BATCH_SIZE = 20
 class AmapError(RuntimeError):
     """高德 Web 服务调用失败"""
 
-    def __init__(self, message: str, *, infocode: str | None = None, payload: dict | None = None) -> None:
+    def __init__(
+        self, message: str, *, infocode: str | None = None, payload: dict | None = None
+    ) -> None:
         super().__init__(message)
         self.infocode = infocode
         self.payload = payload
@@ -45,7 +47,9 @@ class AmapClient:
             print(result["regeocode"]["formatted_address"])
     """
 
-    def __init__(self, key: str | None = None, timeout: float = 10.0, session: requests.Session | None = None) -> None:
+    def __init__(
+        self, key: str | None = None, timeout: float = 10.0, session: requests.Session | None = None
+    ) -> None:
         """
         :param key: 高德 Web 服务 Key，缺省读环境变量 AMAP_KEY
         :param timeout: 单次请求超时时间（秒）
@@ -53,7 +57,9 @@ class AmapClient:
         """
         self.key = key or os.getenv("AMAP_KEY", "")
         if not self.key:
-            raise ValueError("高德 Key 未配置：请设置环境变量 AMAP_KEY，或通过 AmapClient(key=...) 传入")
+            raise ValueError(
+                "高德 Key 未配置：请设置环境变量 AMAP_KEY，或通过 AmapClient(key=...) 传入"
+            )
         self.timeout = timeout
         self._session = session or requests.Session()
 
@@ -165,7 +171,9 @@ class AmapClient:
         if not location_str:
             return ()
         if "|" in location_str:
-            return tuple(tuple(coord.split(",")) for coord in location_str.split("|") if "," in coord)
+            return tuple(
+                tuple(coord.split(",")) for coord in location_str.split("|") if "," in coord
+            )
         if "," in location_str:
             return (tuple(location_str.split(",")),)
         return ()

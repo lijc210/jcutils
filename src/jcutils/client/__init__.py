@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     # 仅供 IDE 静态分析，运行时不执行
     from .amap.client import AmapClient, AmapError
-    from .clickhouse.client import ClickhouseClient
+    from .clickhouse.client import ClickhouseClient, DictClickhouseClient, TupleClickhouseClient
     from .clickhouse.jdbc_client import ClickhouseConnectClient
     from .consul.async_client import AsyncConsulClient
     from .consul.client import ConsulClient
@@ -30,28 +30,30 @@ if TYPE_CHECKING:
     from .ldap.client import LdapClient
     from .maxcompute.client import MaxComputeClient
     from .mongo.client import MongoClient
-    from .mssql.client import MsSqlClient
-    from .mysql.async_client import AsyncMySQLClient
-    from .mysql.client import MySqlClient
+    from .mssql.client import DictMsSqlClient, MsSqlClient, TupleMsSqlClient
+    from .mysql.async_client import AsyncMySQLClient, DictAsyncMySQLClient, TupleAsyncMySQLClient
+    from .mysql.client import DictMySqlClient, MySqlClient, TupleMySqlClient
     from .nacos.async_client import AsyncNacosClient
     from .nacos.client import NacosClient
     from .odbc.client import PyodbcClient
     from .postgres.async_client import AsyncPostgresClient
-    from .postgres.client import PostgresClient
-    from .presto.client import PrestoClient
+    from .postgres.client import DictPostgresClient, PostgresClient, TuplePostgresClient
+    from .presto.client import DictPrestoClient, PrestoClient, TuplePrestoClient
     from .qiniu.client import QiniuClient
     from .qyweixin.bot import QyWeixinBot
     from .qyweixin.client import QyWeixinClient
     from .redis.async_client import AsyncRedisClient
     from .redis.client import RedisClient
     from .s3.client import S3Bucket
-    from .sqlite.client import Sqlite3Client
+    from .sqlite.client import DictSqlite3Client, Sqlite3Client, TupleSqlite3Client
     from .weixin.client import WeixinClient
 
 
 # 名称 -> 子模块路径，用于 PEP 562 模块级 __getattr__ 懒加载。
 _LAZY_IMPORTS: dict[str, str] = {
     "ClickhouseClient": ".clickhouse.client",
+    "DictClickhouseClient": ".clickhouse.client",
+    "TupleClickhouseClient": ".clickhouse.client",
     "ClickhouseConnectClient": ".clickhouse.jdbc_client",
     "ConsulClient": ".consul.client",
     "AsyncConsulClient": ".consul.async_client",
@@ -71,12 +73,22 @@ _LAZY_IMPORTS: dict[str, str] = {
     "AmapError": ".amap.client",
     "MongoClient": ".mongo.client",
     "MsSqlClient": ".mssql.client",
+    "DictMsSqlClient": ".mssql.client",
+    "TupleMsSqlClient": ".mssql.client",
     "AsyncMySQLClient": ".mysql.async_client",
+    "DictAsyncMySQLClient": ".mysql.async_client",
+    "TupleAsyncMySQLClient": ".mysql.async_client",
     "MySqlClient": ".mysql.client",
+    "DictMySqlClient": ".mysql.client",
+    "TupleMySqlClient": ".mysql.client",
     "PyodbcClient": ".odbc.client",
     "AsyncPostgresClient": ".postgres.async_client",
     "PostgresClient": ".postgres.client",
+    "DictPostgresClient": ".postgres.client",
+    "TuplePostgresClient": ".postgres.client",
     "PrestoClient": ".presto.client",
+    "DictPrestoClient": ".presto.client",
+    "TuplePrestoClient": ".presto.client",
     "QiniuClient": ".qiniu.client",
     "DingTalkBot": ".dingtalk.bot",
     "QyWeixinBot": ".qyweixin.bot",
@@ -85,6 +97,8 @@ _LAZY_IMPORTS: dict[str, str] = {
     "RedisClient": ".redis.client",
     "S3Bucket": ".s3.client",
     "Sqlite3Client": ".sqlite.client",
+    "DictSqlite3Client": ".sqlite.client",
+    "TupleSqlite3Client": ".sqlite.client",
     "WeixinClient": ".weixin.client",
     "AsyncEtcdClient": ".etcd.async_client",
     "EtcdClient": ".etcd.client",
@@ -111,12 +125,20 @@ def __dir__() -> list[str]:
 
 __all__ = [
     "AsyncMySQLClient",
+    "DictAsyncMySQLClient",
+    "TupleAsyncMySQLClient",
     "MySqlClient",
+    "DictMySqlClient",
+    "TupleMySqlClient",
     "AsyncPostgresClient",
     "PostgresClient",
+    "DictPostgresClient",
+    "TuplePostgresClient",
     "AsyncRedisClient",
     "RedisClient",
     "ClickhouseClient",
+    "DictClickhouseClient",
+    "TupleClickhouseClient",
     "ClickhouseConnectClient",
     "DataworksClient",
     "DingTalkBot",
@@ -133,11 +155,17 @@ __all__ = [
     "MaxComputeClient",
     "MongoClient",
     "MsSqlClient",
+    "DictMsSqlClient",
+    "TupleMsSqlClient",
     "PyodbcClient",
     "PrestoClient",
+    "DictPrestoClient",
+    "TuplePrestoClient",
     "QiniuClient",
     "S3Bucket",
     "Sqlite3Client",
+    "DictSqlite3Client",
+    "TupleSqlite3Client",
     "QyWeixinClient",
     "QyWeixinBot",
     "WeixinClient",

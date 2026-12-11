@@ -131,7 +131,8 @@ class EtcdClient:
 
         with self._auth_lock:
             expired = self._auth_token is None or (
-                self._auth_token_expires_at is not None and time.monotonic() >= self._auth_token_expires_at
+                self._auth_token_expires_at is not None
+                and time.monotonic() >= self._auth_token_expires_at
             )
             if expired:
                 self._do_authenticate()

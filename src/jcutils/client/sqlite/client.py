@@ -11,7 +11,20 @@ import logging
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any, Dict, Generator, List, Literal, Optional, Sequence, Tuple, Union
+from typing import (
+    Any,
+    Dict,
+    Generator,
+    Generic,
+    List,
+    Literal,
+    Optional,
+    Sequence,
+    Tuple,
+    TypeAlias,
+    TypeVar,
+    Union,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -34,11 +47,22 @@ class FetchMeta:
         return [column[0] for column in self.description or ()]
 
 
-class Sqlite3Client:
+CursorType: TypeAlias = Literal["dict", "tuple"]
+RowT = TypeVar("RowT", dict[str, Any], tuple[Any, ...])
+
+
+class _Sqlite3ClientBase(Generic[RowT]):
+    """SQLite3 连接客户端基类。
+
+    行类型由子类的 ``_cursorclass`` 决定：``DictSqlite3Client`` 返回 dict，
+    ``TupleSqlite3Client`` 返回 tuple。
+    """
+
+    _cursorclass: CursorType = "tuple"
+
     def __init__(
         self,
         db_path: str,
-        cursorclass: str = "tuple",
         isolation_level: Optional[Literal["DEFERRED", "IMMEDIATE", "EXCLUSIVE"]] = None,
         check_same_thread: bool = False,
     ) -> None:
@@ -46,12 +70,14 @@ class Sqlite3Client:
         SQLite3 连接客户端
 
         :param db_path: 数据库文件路径
-        :param cursorclass: 游标类型，tuple/dict
         :param isolation_level: 隔离级别，None=自动提交
         :param check_same_thread: 是否检查同一线程，默认 False
         """
+        if self._cursorclass not in ("dict", "tuple"):
+            raise ValueError(f"不支持的游标类型: {self._cursorclass}，可选值为 dict / tuple")
+
         self.db_path = db_path
-        self.cursorclass = cursorclass
+        self.cursorclass = self._cursorclass
         self.isolation_level = isolation_level
         self.check_same_thread = check_same_thread
 
@@ -91,6 +117,13 @@ class Sqlite3Client:
         cursor = conn.cursor()
         return cursor
 
+    @staticmethod
+    def _execute(cursor: Any, sql: str, args: Any) -> Any:
+        """执行 SQL；args 为 None 时以无参数方式执行，避免 sqlite3 拒绝 None。"""
+        if args is None:
+            return cursor.execute(sql)
+        return cursor.execute(sql, args)
+
     def ping(self) -> bool:
         """检查数据库连接是否可用。
 
@@ -110,7 +143,7 @@ class Sqlite3Client:
 
     def fetchone(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Optional[Union[Dict[str, Any], Tuple[Any, ...]]]:
+    ) -> RowT | None:
         """
         查询单条记录
         :param sql: SQL 语句
@@ -120,7 +153,7 @@ class Sqlite3Client:
         with self.get_connection() as conn:
             cursor = self.get_cursor(conn)
             try:
-                cursor.execute(sql, args)
+                self._execute(cursor, sql, args)
                 result = cursor.fetchone()
                 return result
             except sqlite3.Error as e:
@@ -131,7 +164,7 @@ class Sqlite3Client:
 
     def fetchone_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[Optional[Union[Dict[str, Any], Tuple[Any, ...]]], FetchMeta]:
+    ) -> tuple[RowT | None, FetchMeta]:
         """
         查询单条记录，同时返回元数据
         :param sql: SQL 语句
@@ -141,10 +174,7 @@ class Sqlite3Client:
         with self.get_connection() as conn:
             cursor = self.get_cursor(conn)
             try:
-                if args is None:
-                    cursor.execute(sql)
-                else:
-                    cursor.execute(sql, args)
+                self._execute(cursor, sql, args)
                 row = cursor.fetchone()
                 description = cursor.description
                 meta = FetchMeta(
@@ -167,7 +197,7 @@ class Sqlite3Client:
         sql: str,
         batch_size: int = 100,
         args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
-    ) -> Generator[Any, None, None]:
+    ) -> Generator[list[RowT], None, None]:
         """
         分批获取所有数据，每批返回一次
 
@@ -179,7 +209,7 @@ class Sqlite3Client:
         with self.get_connection() as conn:
             cursor = self.get_cursor(conn)
             try:
-                cursor.execute(sql, args)
+                self._execute(cursor, sql, args)
                 while True:
                     batch = cursor.fetchmany(batch_size)
                     if not batch:
@@ -193,7 +223,7 @@ class Sqlite3Client:
 
     def fetchall(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> List[Any]:
+    ) -> list[RowT]:
         """
         查询所有记录
         :param sql: SQL 语句
@@ -203,7 +233,7 @@ class Sqlite3Client:
         with self.get_connection() as conn:
             cursor = self.get_cursor(conn)
             try:
-                cursor.execute(sql, args)
+                self._execute(cursor, sql, args)
                 results = cursor.fetchall()
                 return results
             except sqlite3.Error as e:
@@ -214,7 +244,7 @@ class Sqlite3Client:
 
     def fetchall_with_meta(
         self, sql: str, args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None
-    ) -> Tuple[List[Any], FetchMeta]:
+    ) -> tuple[list[RowT], FetchMeta]:
         """
         查询所有记录，同时返回元数据
         :param sql: SQL 语句
@@ -224,10 +254,7 @@ class Sqlite3Client:
         with self.get_connection() as conn:
             cursor = self.get_cursor(conn)
             try:
-                if args is None:
-                    cursor.execute(sql)
-                else:
-                    cursor.execute(sql, args)
+                self._execute(cursor, sql, args)
                 results = cursor.fetchall()
                 description = cursor.description
                 meta = FetchMeta(
@@ -250,7 +277,7 @@ class Sqlite3Client:
         sql: str,
         batch_size: int = 1000,
         args: Optional[Union[Tuple[Any, ...], Dict[str, Any]]] = None,
-    ) -> Generator[Any, None, None]:
+    ) -> Generator[RowT, None, None]:
         """
         流式查询，需要返回大数量时使用
         逐批获取数据，避免内存溢出
@@ -262,7 +289,7 @@ class Sqlite3Client:
         with self.get_connection() as conn:
             cursor = self.get_cursor(conn)
             try:
-                cursor.execute(sql, args)
+                self._execute(cursor, sql, args)
                 while True:
                     results = cursor.fetchmany(batch_size)
                     if not results:
@@ -287,7 +314,7 @@ class Sqlite3Client:
         with self.get_connection() as conn:
             cursor = self.get_cursor(conn)
             try:
-                cursor.execute(sql, args)
+                self._execute(cursor, sql, args)
                 if self.isolation_level is not None:
                     conn.commit()
                 return cursor.rowcount
@@ -341,7 +368,7 @@ class Sqlite3Client:
             finally:
                 cursor.close()
 
-    def __enter__(self) -> "Sqlite3Client":
+    def __enter__(self) -> "_Sqlite3ClientBase[RowT]":
         """支持上下文管理器"""
         return self
 
@@ -350,12 +377,28 @@ class Sqlite3Client:
         pass
 
 
+class DictSqlite3Client(_Sqlite3ClientBase[dict[str, Any]]):
+    """dict 行客户端。"""
+
+    _cursorclass: CursorType = "dict"
+
+
+class TupleSqlite3Client(_Sqlite3ClientBase[tuple[Any, ...]]):
+    """tuple 行客户端。"""
+
+    _cursorclass: CursorType = "tuple"
+
+
+class Sqlite3Client(TupleSqlite3Client):
+    """SQLite3 客户端，默认为 tuple 行。"""
+
+
 if __name__ == "__main__":
     # 配置日志
     logging.basicConfig(level=logging.INFO)
 
     # 创建测试数据库
-    sqlite3_client = Sqlite3Client(db_path="tests.db", cursorclass="dict")
+    sqlite3_client = DictSqlite3Client(db_path="tests.db")
 
     # 创建测试表
     create_table_sql = """
@@ -410,7 +453,7 @@ if __name__ == "__main__":
     print("query count:", len(results))
 
     # 使用 tuple 游标
-    sqlite3_client_tuple = Sqlite3Client(db_path="tests.db", cursorclass="tuple")
+    sqlite3_client_tuple = Sqlite3Client(db_path="tests.db")
     result_tuple = sqlite3_client_tuple.fetchone("SELECT * FROM COMPANY WHERE ID = 1")
     print("fetchone (tuple):", result_tuple)
 

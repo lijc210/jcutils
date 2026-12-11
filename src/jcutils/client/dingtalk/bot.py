@@ -96,7 +96,9 @@ class DingTalkBot:
                 },
             }
             webhook_url = self._get_webhook_url()
-            requests.post(webhook_url, json=fallback_data, headers={"Content-Type": "application/json"})
+            requests.post(
+                webhook_url, json=fallback_data, headers={"Content-Type": "application/json"}
+            )
 
         return result
 
@@ -199,7 +201,9 @@ class DingTalkBot:
             md5 = hashlib.md5(data).hexdigest()
         return base64_data, md5
 
-    def send_action_card(self, title: str, text: str, btn_orientation: str = "0", btns: Optional[List[dict]] = None):
+    def send_action_card(
+        self, title: str, text: str, btn_orientation: str = "0", btns: Optional[List[dict]] = None
+    ):
         """
         发送 ActionCard 消息
 

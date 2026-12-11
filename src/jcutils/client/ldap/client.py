@@ -199,7 +199,9 @@ class LdapClient:
                     self.logger.info(f"LDAP auth pass for user {username}!")
                     return attr_dict
                 else:
-                    self.logger.info(f"LDAP auth failed for user {username}: {user_conn.result['description']}")
+                    self.logger.info(
+                        f"LDAP auth failed for user {username}: {user_conn.result['description']}"
+                    )
                     return {}
         except Exception as e:
             self.logger.error(f"LDAP auth error for user {username}: {e}")

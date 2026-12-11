@@ -5,7 +5,7 @@ import threading
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any, Literal, TypeAlias
+from typing import Any, Generic, Literal, TypeAlias, TypeVar
 
 try:
     import pymysql
@@ -20,6 +20,7 @@ CursorType: TypeAlias = Literal["dict", "tuple"]
 PoolType: TypeAlias = Literal["normal", "stream"]
 QueryArgs: TypeAlias = tuple[Any, ...] | list[Any] | Mapping[str, Any] | None
 Row: TypeAlias = dict[str, Any] | tuple[Any, ...]
+RowT = TypeVar("RowT", dict[str, Any], tuple[Any, ...])
 
 
 @dataclass(frozen=True)
@@ -47,8 +48,11 @@ class ExecuteMeta:
     lastrowid: int | None = None
 
 
-class MySqlClient:
-    """MySQL 连接池客户端。
+class _MySqlClientBase(Generic[RowT]):
+    """MySQL 连接池客户端基类。
+
+    行类型由子类的 ``_cursorclass`` 决定：``DictMySqlClient`` / ``MySqlClient``
+    返回 dict，``TupleMySqlClient`` 返回 tuple。
 
     支持：
     - 普通查询和流式查询两个独立连接池。
@@ -67,6 +71,9 @@ class MySqlClient:
     - close() 应在业务请求和查询全部结束后调用。
     """
 
+    # 行形状由子类固定，避免字符串开关导致类型与运行时漂移
+    _cursorclass: CursorType = "dict"
+
     def __init__(
         self,
         host: str = "",
@@ -75,7 +82,6 @@ class MySqlClient:
         db: str = "",
         port: int = 3306,
         charset: str = "utf8mb4",
-        cursorclass: CursorType = "dict",
         mincached: int = 2,
         maxcached: int = 5,
         maxconnections: int = 10,
@@ -95,7 +101,6 @@ class MySqlClient:
             db: 数据库名称。
             port: 端口。
             charset: 字符集。
-            cursorclass: dict / tuple。
             mincached: 普通连接池初始空闲连接数。
             maxcached: 普通连接池最大空闲连接数。
             maxconnections: 普通连接池最大连接数。
@@ -108,8 +113,8 @@ class MySqlClient:
             maxusage: 单个连接最大复用次数，0 表示不限制。
         """
 
-        if cursorclass not in ("dict", "tuple"):
-            raise ValueError(f"不支持的游标类型: {cursorclass}，可选值为 dict / tuple")
+        if self._cursorclass not in ("dict", "tuple"):
+            raise ValueError(f"不支持的游标类型: {self._cursorclass}，可选值为 dict / tuple")
 
         self.host = host
         self.user = user
@@ -117,7 +122,7 @@ class MySqlClient:
         self.db = db
         self.port = port
         self.charset = charset
-        self.cursorclass = cursorclass
+        self.cursorclass = self._cursorclass
 
         # 普通连接池配置
         self.mincached = mincached
@@ -262,7 +267,7 @@ class MySqlClient:
             if stream_pool is not None:
                 stream_pool.close()
 
-    def __enter__(self) -> MySqlClient:
+    def __enter__(self) -> _MySqlClientBase[RowT]:
         return self
 
     def __exit__(
@@ -304,7 +309,7 @@ class MySqlClient:
         self,
         sql: str,
         args: QueryArgs = None,
-    ) -> Row | None:
+    ) -> RowT | None:
         """查询单条记录。"""
 
         with self.get_connection() as conn:
@@ -319,7 +324,7 @@ class MySqlClient:
         self,
         sql: str,
         args: QueryArgs = None,
-    ) -> tuple[Row | None, FetchMeta]:
+    ) -> tuple[RowT | None, FetchMeta]:
         """查询单条记录，同时返回元数据。"""
 
         with self.get_connection() as conn:
@@ -336,7 +341,7 @@ class MySqlClient:
         self,
         sql: str,
         args: QueryArgs = None,
-    ) -> list[Row]:
+    ) -> list[RowT]:
         """查询所有记录。"""
 
         with self.get_connection() as conn:
@@ -351,7 +356,7 @@ class MySqlClient:
         self,
         sql: str,
         args: QueryArgs = None,
-    ) -> tuple[list[Row], FetchMeta]:
+    ) -> tuple[list[RowT], FetchMeta]:
         """查询所有记录，同时返回元数据。"""
 
         with self.get_connection() as conn:
@@ -369,7 +374,7 @@ class MySqlClient:
         sql: str,
         batch_size: int = 100,
         args: QueryArgs = None,
-    ) -> Generator[list[Row], None, None]:
+    ) -> Generator[list[RowT], None, None]:
         """分批返回查询结果。
 
         注意：使用普通游标，execute() 时结果集可能已全部缓存到客户端。
@@ -395,7 +400,7 @@ class MySqlClient:
         sql: str,
         batch_size: int = 1000,
         args: QueryArgs = None,
-    ) -> Generator[Row, None, None]:
+    ) -> Generator[RowT, None, None]:
         """流式查询，逐条返回记录。
 
         使用 SSCursor，避免在客户端缓存整个结果集。
@@ -518,6 +523,22 @@ class MySqlClient:
                 raise
             finally:
                 cursor.close()
+
+
+class DictMySqlClient(_MySqlClientBase[dict[str, Any]]):
+    """dict 行客户端。"""
+
+    _cursorclass: CursorType = "dict"
+
+
+class TupleMySqlClient(_MySqlClientBase[tuple[Any, ...]]):
+    """tuple 行客户端。"""
+
+    _cursorclass: CursorType = "tuple"
+
+
+class MySqlClient(DictMySqlClient):
+    """MySQL 客户端，默认为 dict 行。"""
 
 
 # ==================== 使用示例 ====================

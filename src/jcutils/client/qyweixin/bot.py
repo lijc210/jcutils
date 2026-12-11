@@ -89,7 +89,9 @@ class QyWeixinBot:
             self._send_fallback(str(exc), mentioned_list)
             raise
 
-    def _post_message(self, msgtype: str, payload: dict, mentioned_list=None, headers: Optional[dict] = None):
+    def _post_message(
+        self, msgtype: str, payload: dict, mentioned_list=None, headers: Optional[dict] = None
+    ):
         """
         单次发送 webhook 消息（不含重试与兜底逻辑）
 

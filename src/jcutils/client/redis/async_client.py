@@ -186,7 +186,9 @@ class AsyncRedisClient:
 
     # ==================== String 字符串操作 ====================
 
-    async def set(self, key: str, value: Any, ex: Optional[int] = None, px: Optional[int] = None) -> bool:
+    async def set(
+        self, key: str, value: Any, ex: Optional[int] = None, px: Optional[int] = None
+    ) -> bool:
         """
         设置字符串键值对
 

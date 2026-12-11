@@ -12,7 +12,7 @@ config_holder = ConfigLoader.load_config()
 
 
 def config_listener(tenant, data_id, group, content):
-    config_dict = ConfigLoader._merge_with_env(ConfigLoader._config_dict)
+    ConfigLoader.reload()
     logger.info("配置已更新: tenant=%s, data_id=%s, group=%s", tenant, data_id, group)
 
 

@@ -13,7 +13,7 @@ mssql_db_client = MsSqlClient(
     user=DATABASES_MSSQL_DB_USER,
     passwd=DATABASES_MSSQL_DB_PASSWD,
     db=DATABASES_MSSQL_DB_DB,
-    port=DATABASES_MSSQL_DB_PORT,
+    port=int(DATABASES_MSSQL_DB_PORT or 1433),
 )
 
 sql = "select top 10 * from dbo.t_pur_requisition"

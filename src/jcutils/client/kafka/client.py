@@ -45,7 +45,13 @@ class KafkaClient:
             logger.error("Failed to send message: %s", e)
 
     def consume_messages(
-        self, topic_name, group_id, auto_offset_reset="earliest", consumer_timeout_ms=60000, offset=None, dtime=None
+        self,
+        topic_name,
+        group_id,
+        auto_offset_reset="earliest",
+        consumer_timeout_ms=60000,
+        offset=None,
+        dtime=None,
     ):
         """从指定主题消费消息"""
         if offset is not None:

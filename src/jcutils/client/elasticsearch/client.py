@@ -293,7 +293,9 @@ class EsClient:
         """
         # 注意：在新版本中，parallel_bulk 是一个生成器，返回结果的方式不同
         # 为了保持兼容性，这里使用 bulk 实现
-        return self.bulk(actions=actions, request_timeout=request_timeout, raise_on_error=raise_on_error)
+        return self.bulk(
+            actions=actions, request_timeout=request_timeout, raise_on_error=raise_on_error
+        )
 
     def delete(
         self,

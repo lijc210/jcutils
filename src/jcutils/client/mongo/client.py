@@ -544,7 +544,9 @@ if __name__ == "__main__":
     print("UpdateOneResult:", result.modified_count)
 
     # 替换记录
-    result = mongo_client.replace_one("users", {"name": "Bob"}, {"name": "Bob", "age": 26, "city": "New York"})
+    result = mongo_client.replace_one(
+        "users", {"name": "Bob"}, {"name": "Bob", "age": 26, "city": "New York"}
+    )
     print("ReplaceOneResult:", result.modified_count)
 
     # 批量更新
